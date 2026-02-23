@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Melody Budget Tracker</title>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Quicksand:wght@500;600;700&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+    <!-- Libraries -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://sql.js.org/dist/sql-wasm.js"></script>
+</head>
+
+<body>
+
+    <!-- ===================== LOGIN SCREEN ===================== -->
+    <div id="login-screen" class="login-screen">
+        <div class="login-card bounce-in">
+            <div class="login-ribbon">🎀</div>
+            <h1 class="login-title">My Melody</h1>
+            <p class="login-subtitle">Budget Tracker</p>
+
+            <!-- Tab Toggle -->
+            <div class="auth-tabs">
+                <button class="auth-tab active" id="tab-login" onclick="switchAuthTab('login')">Login</button>
+                <button class="auth-tab" id="tab-register" onclick="switchAuthTab('register')">Register</button>
+            </div>
+
+            <!-- Login Form -->
+            <form id="login-form" onsubmit="handleLogin(event)">
+                <div class="form-group">
+                    <label for="login-username">Username</label>
+                    <input type="text" id="login-username" placeholder="your username" autocomplete="username" required>
+                </div>
+                <div class="form-group">
+                    <label for="login-password">Password</label>
+                    <div class="password-wrap">
+                        <input type="password" id="login-password" placeholder="••••••••"
+                            autocomplete="current-password" required>
+                        <button type="button" class="pw-toggle" onclick="togglePw('login-password', this)">👁</button>
+                    </div>
+                </div>
+                <p class="auth-error hidden" id="login-error"></p>
+                <button type="submit" class="primary-btn">Login 💕</button>
+            </form>
+
+            <!-- Register Form -->
+            <form id="register-form" class="hidden" onsubmit="handleRegister(event)">
+                <div class="form-group">
+                    <label for="reg-name">Your Name</label>
+                    <input type="text" id="reg-name" placeholder="e.g. Sed" required>
+                </div>
+                <div class="form-group">
+                    <label for="reg-username">Username</label>
+                    <input type="text" id="reg-username" placeholder="choose a username" autocomplete="username"
+                        required>
+                </div>
+                <div class="form-group">
+                    <label for="reg-password">Password</label>
+                    <div class="password-wrap">
+                        <input type="password" id="reg-password" placeholder="min 6 characters"
+                            autocomplete="new-password" required minlength="6">
+                        <button type="button" class="pw-toggle" onclick="togglePw('reg-password', this)">👁</button>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label for="reg-confirm">Confirm Password</label>
+                    <div class="password-wrap">
+                        <input type="password" id="reg-confirm" placeholder="repeat password"
+                            autocomplete="new-password" required minlength="6">
+                        <button type="button" class="pw-toggle" onclick="togglePw('reg-confirm', this)">👁</button>
+                    </div>
+                </div>
+                <p class="auth-error hidden" id="reg-error"></p>
+                <button type="submit" class="primary-btn">Create Account 🌸</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ===================== MAIN APP ===================== -->
+    <div id="app-wrapper" class="hidden">
+        <div class="app-container">
+            <!-- Header -->
+            <header class="app-header">
+                <div class="melody-header-icon">🎀</div>
+                <h1 id="header-greeting">Hey!</h1>
+                <p class="subtitle">What are we doing today?</p>
+                <div class="header-actions"
+                    style="margin-top: 1rem; display: flex; justify-content: center; gap: 0.5rem; flex-wrap: wrap;">
+                    <button onclick="app.exportData()" class="back-btn" style="background: var(--primary-bg)"><i
+                            data-lucide="download"></i> Backup Data</button>
+                    <button onclick="handleLogout()" class="back-btn logout-btn"><i data-lucide="log-out"></i>
+                        Logout</button>
+                </div>
+            </header>
+
+            <!-- Main Navigation / Dashboard -->
+            <nav id="main-menu" class="menu-grid active-view">
+                <button class="menu-btn" onclick="app.navigateTo('view-budget-actual')">
+                    <i data-lucide="pie-chart"></i>
+                    <span>Check budget vs. actual</span>
+                </button>
+                <button class="menu-btn" onclick="app.navigateTo('view-edit-budget')">
+                    <i data-lucide="edit-3"></i>
+                    <span>Edit budget</span>
+                </button>
+                <button class="menu-btn" onclick="app.navigateTo('view-record-transaction')">
+                    <i data-lucide="plus-circle"></i>
+                    <span>Record transaction</span>
+                </button>
+                <button class="menu-btn" onclick="app.navigateTo('view-set-balances')">
+                    <i data-lucide="wallet"></i>
+                    <span>Set beginning balance</span>
+                </button>
+                <button class="menu-btn" onclick="app.navigateTo('view-manage-settings')">
+                    <i data-lucide="settings"></i>
+                    <span>Manage accounts &amp; categories</span>
+                </button>
+            </nav>
+
+            <!-- View 1: Budget vs Actual -->
+            <section id="view-budget-actual" class="view-section hidden">
+                <div class="view-header">
+                    <button class="back-btn" onclick="app.navigateTo('main-menu')"><i data-lucide="arrow-left"></i>
+                        Back</button>
+                    <h2>Budget vs. Actual</h2>
+                </div>
+
+                <div class="card">
+                    <h3>Monthly Overview</h3>
+                    <div class="chart-container">
+                        <canvas id="monthlyPieChart"></canvas>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h3>Annual Comparison</h3>
+                    <div class="chart-container">
+                        <canvas id="annualHistogram"></canvas>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h3>Category Breakdown</h3>
+                    <div id="category-progress-container">
+                        <!-- Progress bars generated via JS -->
+                    </div>
+                </div>
+            </section>
+
+            <!-- View 2: Edit Budget -->
+            <section id="view-edit-budget" class="view-section hidden">
+                <div class="view-header">
+                    <button class="back-btn" onclick="app.navigateTo('main-menu')"><i data-lucide="arrow-left"></i>
+                        Back</button>
+                    <h2>Edit Budget</h2>
+                </div>
+
+                <div class="card">
+                    <form id="edit-budget-form" onsubmit="app.handleEditBudget(event)">
+                        <div class="form-group">
+                            <label for="budget-category">Category</label>
+                            <input type="text" id="budget-category" placeholder="e.g., Shopping, Food" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="budget-amount">Monthly Amount (₱)</label>
+                            <input type="number" id="budget-amount" step="0.01" min="0" placeholder="0.00" required>
+                        </div>
+                        <button type="submit" class="primary-btn">Save Budget Item</button>
+                    </form>
+                </div>
+
+                <div class="card">
+                    <h3>Current Budgets</h3>
+                    <ul id="budget-list" class="item-list">
+                        <!-- Budget items generated via JS -->
+                    </ul>
+                </div>
+            </section>
+
+            <!-- View 3: Record Transaction -->
+            <section id="view-record-transaction" class="view-section hidden">
+                <div class="view-header">
+                    <button class="back-btn" onclick="app.navigateTo('main-menu')"><i data-lucide="arrow-left"></i>
+                        Back</button>
+                    <h2>Record Transaction</h2>
+                </div>
+
+                <div class="card account-balances-card">
+                    <h3>Account Balances</h3>
+                    <div id="account-balances-grid" class="balances-grid">
+                        <!-- Balances generated via JS -->
+                    </div>
+                </div>
+
+                <div class="card">
+                    <form id="record-transaction-form" onsubmit="app.handleRecordTransaction(event)">
+                        <div class="form-group">
+                            <label for="transaction-type">Type</label>
+                            <select id="transaction-type" onchange="app.updateTransactionFormContext()" required>
+                                <option value="expense">Expense (-)</option>
+                                <option value="income">Income (+)</option>
+                                <option value="savings">Transfer to Savings</option>
+                                <option value="debt">Record Debt / Liability</option>
+                                <option value="debt_payment">Pay Debt (-)</option>
+                                <option value="transfer">Account Transfer</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group" id="group-sub-type">
+                            <label for="transaction-sub-type">Category / Source</label>
+                            <select id="transaction-sub-type" required>
+                                <!-- Options JS -->
+                            </select>
+                        </div>
+
+                        <div class="form-group hidden" id="group-expense-kind">
+                            <label for="expense-kind">What kind of expense?</label>
+                            <select id="expense-kind">
+                                <!-- Options JS: Bills, Shopping, Food, Transpo, etc. -->
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="transaction-amount">Amount</label>
+                            <input type="number" id="transaction-amount" step="0.01" min="0.01" placeholder="0.00"
+                                required>
+                        </div>
+
+                        <div class="form-group" id="group-account-from">
+                            <label for="account-from">Paid From / Source Account</label>
+                            <select id="account-from">
+                                <!-- Options JS -->
+                            </select>
+                        </div>
+
+                        <div class="form-group hidden" id="group-account-to">
+                            <label for="account-to">To Account</label>
+                            <select id="account-to">
+                                <!-- Options JS -->
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="transaction-date">Date</label>
+                            <input type="date" id="transaction-date" required>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="transaction-note">Note (Optional)</label>
+                            <input type="text" id="transaction-note" placeholder="What was this for?">
+                        </div>
+
+                        <button type="submit" class="primary-btn">Record</button>
+                    </form>
+                </div>
+            </section>
+
+            <!-- View 4: Set Beginning Balance -->
+            <section id="view-set-balances" class="view-section hidden">
+                <div class="view-header">
+                    <button class="back-btn" onclick="app.navigateTo('main-menu')"><i data-lucide="arrow-left"></i>
+                        Back</button>
+                    <h2>Set Beginning Balance</h2>
+                </div>
+
+                <div class="card">
+                    <p style="color: var(--text-light); font-size: 0.9rem; margin-bottom: 1rem;">Enter the starting
+                        balance
+                        for each account. This will overwrite the current balance.</p>
+                    <form id="set-balances-form" onsubmit="app.handleSetBalances(event)">
+                        <div id="balance-inputs-container">
+                            <!-- Generated by JS -->
+                        </div>
+                        <button type="submit" class="primary-btn">Save Balances 💰</button>
+                    </form>
+                </div>
+            </section>
+
+            <!-- View 5: Manage Accounts & Categories -->
+            <section id="view-manage-settings" class="view-section hidden">
+                <div class="view-header">
+                    <button class="back-btn" onclick="app.navigateTo('main-menu')"><i data-lucide="arrow-left"></i>
+                        Back</button>
+                    <h2>Manage Accounts &amp; Categories</h2>
+                </div>
+
+                <!-- Account Management -->
+                <div class="card">
+                    <h3>🏦 Your Accounts</h3>
+                    <ul id="account-manager-list" class="item-list">
+                        <!-- Generated by JS -->
+                    </ul>
+                    <form class="add-cat-row" onsubmit="app.handleAddAccount(event); return false;"
+                        style="margin-top: 1rem;">
+                        <input type="text" id="new-account-name" placeholder="New account name..." class="inline-input"
+                            required>
+                        <input type="number" id="new-account-balance" placeholder="Balance" step="0.01" min="0"
+                            class="inline-input" style="max-width: 120px;">
+                        <button type="submit" class="add-btn"><i data-lucide="plus"></i></button>
+                    </form>
+                </div>
+
+                <!-- Category Management -->
+                <div id="category-manager-container">
+                    <!-- Generated by JS per type -->
+                </div>
+            </section>
+
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast hidden">Action successful! 🌸</div>
+
+    <script src="app.js"></script>
+</body>
+
+</html>
