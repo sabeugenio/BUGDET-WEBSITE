@@ -53,9 +53,9 @@ body {
 
 .app-container {
     width: 100%;
-    max-width: 600px;
+    max-width: 750px;
     margin: 0 auto;
-    padding: 2rem 1.5rem;
+    padding: 2rem 1.5rem 5rem;
     position: relative;
     /* Cute dashed border container */
     background: rgba(255, 255, 255, 0.9);
@@ -64,13 +64,13 @@ body {
     box-shadow: var(--shadow-md);
     border: 3px dashed var(--melody-pink-light);
     margin-top: 2rem;
-    margin-bottom: 2rem;
+    margin-bottom: 4.5rem;
 }
 
 /* Header */
 .app-header {
     text-align: center;
-    margin-bottom: 2.5rem;
+    margin-bottom: 0.5rem;
 }
 
 .melody-header-icon {
@@ -111,103 +111,733 @@ h1 {
     font-weight: 600;
 }
 
-/* Navigation Menu */
-.menu-grid {
+/* Custom Cute Flower Cursor */
+*,
+*::before,
+*::after {
+    cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Ccircle cx='14' cy='14' r='4' fill='%23ff69b4'/%3E%3Cellipse cx='14' cy='6' rx='4' ry='5' fill='%23ffb6c1'/%3E%3Cellipse cx='14' cy='22' rx='4' ry='5' fill='%23ffb6c1'/%3E%3Cellipse cx='6' cy='14' rx='5' ry='4' fill='%23ffb6c1'/%3E%3Cellipse cx='22' cy='14' rx='5' ry='4' fill='%23ffb6c1'/%3E%3Cellipse cx='8.3' cy='8.3' rx='4' ry='5' fill='%23ffc0cb' transform='rotate(-45 8.3 8.3)'/%3E%3Cellipse cx='19.7' cy='19.7' rx='4' ry='5' fill='%23ffc0cb' transform='rotate(-45 19.7 19.7)'/%3E%3Cellipse cx='19.7' cy='8.3' rx='4' ry='5' fill='%23ffc0cb' transform='rotate(45 19.7 8.3)'/%3E%3Cellipse cx='8.3' cy='19.7' rx='4' ry='5' fill='%23ffc0cb' transform='rotate(45 8.3 19.7)'/%3E%3Ccircle cx='14' cy='14' r='3.5' fill='%23fbbf24'/%3E%3C/svg%3E") 14 14, auto !important;
+}
+
+/* Sparkle particles */
+.sparkle {
+    position: fixed;
+    pointer-events: none;
+    z-index: 99999;
+    border-radius: 50%;
+    animation: sparkle-fade 0.7s ease-out forwards;
+}
+
+@keyframes sparkle-fade {
+    0% {
+        opacity: 1;
+        transform: scale(1) rotate(0deg);
+    }
+
+    100% {
+        opacity: 0;
+        transform: scale(0) rotate(180deg) translateY(-20px);
+    }
+}
+
+.sparkle-star {
+    border-radius: 0;
+    clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
+}
+
+/* ================================================
+   FLOWER NAVIGATION LAYOUT
+================================================ */
+@keyframes petal-glow {
+
+    0%,
+    100% {
+        box-shadow: 0 4px 15px rgba(255, 105, 180, 0.3), inset 0 -4px 8px rgba(180, 50, 100, 0.15);
+    }
+
+    50% {
+        box-shadow: 0 6px 22px rgba(255, 105, 180, 0.5), inset 0 -4px 8px rgba(180, 50, 100, 0.15);
+    }
+}
+
+@keyframes sparkle-twinkle {
+
+    0%,
+    100% {
+        opacity: 0;
+        transform: scale(0) rotate(0deg);
+    }
+
+    50% {
+        opacity: 1;
+        transform: scale(1) rotate(180deg);
+    }
+}
+
+.flower-nav {
+    position: relative;
+    width: 380px;
+    height: 420px;
+    margin: 1rem auto 0;
+    display: block;
+}
+
+/* Decorative sparkles around the flower */
+.flower-nav::before,
+.flower-nav::after {
+    content: '✦';
+    position: absolute;
+    font-size: 0.9rem;
+    color: var(--melody-pink-light);
+    animation: sparkle-twinkle 2.5s ease-in-out infinite;
+    pointer-events: none;
+    z-index: 0;
+}
+
+.flower-nav::before {
+    top: 3%;
+    left: 5%;
+    animation-delay: 0s;
+}
+
+.flower-nav::after {
+    bottom: 3%;
+    right: 5%;
+    animation-delay: 1.2s;
+}
+
+/* ---- Center Circle ---- */
+.flower-center {
+    position: absolute;
+    width: 150px;
+    height: 150px;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    background: radial-gradient(ellipse at 40% 35%, #fff8fa 0%, #ffe8f0 45%, #ffc8dd 100%);
+    box-shadow:
+        0 0 0 4px rgba(255, 105, 180, 0.25),
+        0 8px 35px rgba(255, 105, 180, 0.3),
+        inset 0 -6px 14px rgba(200, 50, 120, 0.1);
+    border: 3px solid rgba(255, 182, 193, 0.7);
     display: flex;
     flex-direction: column;
-    gap: 1.5rem;
-    margin-top: 2rem;
-}
-
-.menu-btn {
-    background: linear-gradient(135deg, #fff0f5 0%, #ffe0ec 100%);
-    border: 2px solid rgba(255, 182, 193, 0.5);
-    padding: 1.5rem 1.8rem;
-    border-radius: 999px;
-    font-family: var(--font-heading);
-    font-size: 1.15rem;
-    font-weight: 700;
-    color: var(--melody-pink-dark);
-    cursor: pointer;
-    display: flex;
     align-items: center;
     justify-content: center;
-    gap: 0.75rem;
-    box-shadow: 0 4px 15px rgba(255, 105, 180, 0.15);
-    transition: all 0.35s cubic-bezier(0.25, 0.8, 0.25, 1);
-    position: relative;
-    overflow: hidden;
+    z-index: 2;
+    text-align: center;
+    padding: 0.75rem;
 }
 
-.menu-btn::before {
+/* Glossy shine on center */
+.flower-center::before {
     content: '';
     position: absolute;
-    top: 0;
-    left: -100%;
+    top: 8%;
+    left: 18%;
+    width: 50%;
+    height: 30%;
+    border-radius: 50%;
+    background: radial-gradient(ellipse, rgba(255, 255, 255, 0.55) 0%, transparent 100%);
+    pointer-events: none;
+}
+
+.flower-ribbon {
+    font-size: 1.5rem;
+    line-height: 1;
+    animation: bounce 2s infinite ease-in-out;
+    margin-bottom: 0.1rem;
+}
+
+.flower-greeting {
+    font-size: 0.9rem !important;
+    margin-bottom: 0.05rem !important;
+    color: var(--melody-pink-dark) !important;
+    line-height: 1.2;
+    font-weight: 800 !important;
+}
+
+.flower-subtitle {
+    font-size: 0.55rem;
+    color: var(--text-light);
+    line-height: 1.25;
+    font-weight: 600;
+}
+
+/* ---- Petal Buttons ---- */
+.flower-petal {
+    position: absolute;
+    width: 120px;
+    height: 120px;
+    border-radius: 50%;
+    border: 2.5px solid rgba(255, 255, 255, 0.4);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.15rem;
+    padding: 0.4rem;
+    color: white;
+    font-family: var(--font-heading);
+    font-weight: 700;
+    cursor: pointer;
+    z-index: 1;
+    transition: transform 0.35s cubic-bezier(0.25, 0.8, 0.25, 1), filter 0.35s, box-shadow 0.35s;
+    transform: translate(-50%, -50%);
+    box-shadow: 0 6px 20px rgba(255, 105, 180, 0.35), inset 0 -5px 12px rgba(180, 50, 100, 0.15);
+    animation: petal-glow 3s ease-in-out infinite;
+}
+
+/* Glossy overlay */
+.flower-petal::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: radial-gradient(ellipse at 32% 25%, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.12) 45%, transparent 70%);
+    pointer-events: none;
+    z-index: 1;
+}
+
+/* Tiny sparkle on each petal */
+.flower-petal::after {
+    content: '✦';
+    position: absolute;
+    top: 6px;
+    right: 10px;
+    font-size: 0.45rem;
+    color: rgba(255, 255, 255, 0.7);
+    animation: sparkle-twinkle 2.5s ease-in-out infinite;
+    pointer-events: none;
+    z-index: 2;
+}
+
+/* No counter-rotation needed for circles */
+.petal-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.15rem;
+    z-index: 2;
+}
+
+.flower-petal i {
+    width: 22px;
+    height: 22px;
+    color: white;
+    filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.15));
+    flex-shrink: 0;
+}
+
+.flower-petal span {
+    font-size: 0.5rem;
+    font-weight: 700;
+    text-align: center;
+    max-width: 70px;
+    line-height: 1.15;
+    text-shadow: 0 1px 3px rgba(150, 30, 80, 0.35);
+    letter-spacing: 0.2px;
+}
+
+.flower-petal:hover {
+    transform: translate(-50%, -50%) scale(1.15);
+    filter: brightness(1.1);
+    box-shadow: 0 8px 30px rgba(255, 105, 180, 0.55), inset 0 -4px 10px rgba(180, 50, 100, 0.15);
+    z-index: 3;
+    animation: none;
+}
+
+.flower-petal:active {
+    transform: translate(-50%, -50%) scale(0.92);
+    animation: none;
+}
+
+/* ---- Circular Petal Positions (6 circles around center, overlapping) ---- */
+.petal-1 {
+    left: 50%;
+    top: 6%;
+    animation-delay: 0s;
+}
+
+.petal-2 {
+    left: 88%;
+    top: 28%;
+    animation-delay: 0.5s;
+}
+
+.petal-3 {
+    left: 88%;
+    top: 72%;
+    animation-delay: 1s;
+}
+
+.petal-4 {
+    left: 50%;
+    top: 94%;
+    animation-delay: 1.5s;
+}
+
+.petal-5 {
+    left: 12%;
+    top: 72%;
+    animation-delay: 2s;
+}
+
+.petal-6 {
+    left: 12%;
+    top: 28%;
+    animation-delay: 2.5s;
+}
+
+
+/* ---- Petal Gradients (keeping pink palette) ---- */
+.petal-1 {
+    background: radial-gradient(ellipse at 45% 40%, #ffadd2 0%, #ff69b4 55%, #d84b90 100%);
+}
+
+.petal-2 {
+    background: radial-gradient(ellipse at 45% 40%, #f8c4d8 0%, #ec407a 55%, #c2185b 100%);
+}
+
+.petal-3 {
+    background: radial-gradient(ellipse at 45% 40%, #ffb8d4 0%, #e91e8c 55%, #b0126a 100%);
+}
+
+.petal-4 {
+    background: radial-gradient(ellipse at 45% 40%, #f0c4dc 0%, #db2777 55%, #9d174d 100%);
+}
+
+.petal-5 {
+    background: radial-gradient(ellipse at 45% 40%, #f5a8cc 0%, #be185d 55%, #831843 100%);
+}
+
+.petal-6 {
+    background: radial-gradient(ellipse at 45% 40%, #fbb6ce 0%, #e91e63 55%, #ad1457 100%);
+}
+
+/* Staggered sparkle delays */
+.petal-1::after {
+    animation-delay: 0s;
+}
+
+.petal-2::after {
+    animation-delay: 0.4s;
+}
+
+.petal-3::after {
+    animation-delay: 0.8s;
+}
+
+.petal-4::after {
+    animation-delay: 1.2s;
+}
+
+.petal-5::after {
+    animation-delay: 1.6s;
+}
+
+.petal-6::after {
+    animation-delay: 2s;
+}
+
+/* Responsive scaling */
+@media (max-width: 420px) {
+    .flower-nav {
+        transform: scale(0.72);
+        transform-origin: center top;
+        height: 340px;
+    }
+}
+
+/* ================================================
+   DASHBOARD FILTER CONTROLS
+================================================ */
+.filter-card {
+    padding: 1rem 1.25rem !important;
+}
+
+.filter-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 0.75rem;
+}
+
+.filter-label {
+    font-weight: 700;
+    color: var(--melody-pink-main);
+    font-size: 0.9rem;
+    white-space: nowrap;
+    margin-bottom: 0;
+}
+
+.filter-row select {
+    flex: 1;
+    max-width: 200px;
+    padding: 0.5rem 0.75rem;
+    font-size: 0.85rem;
+}
+
+.chart-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+}
+
+.chart-tab {
+    padding: 0.4rem 0.75rem;
+    border: 2px solid var(--melody-pink-light);
+    border-radius: 999px;
+    background: white;
+    color: var(--text-light);
+    font-family: var(--font-heading);
+    font-weight: 700;
+    font-size: 0.72rem;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.chart-tab.active {
+    background: var(--melody-pink-main);
+    color: white;
+    border-color: var(--melody-pink-main);
+    box-shadow: 0 2px 10px rgba(255, 105, 180, 0.3);
+}
+
+.chart-tab:hover:not(.active) {
+    background: var(--primary-bg);
+    color: var(--melody-pink-main);
+    border-color: var(--melody-pink-main);
+}
+
+/* ================================================
+   STEP WIZARD (Record Transaction)
+================================================ */
+.step-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    margin-top: 0.5rem;
+}
+
+.step-choice-btn {
+    flex: 1;
+    min-width: 100px;
+    padding: 0.85rem 1rem;
+    border-radius: 16px;
+    border: 2px solid var(--melody-pink-light);
+    background: linear-gradient(135deg, #fff0f5 0%, #ffe4ef 100%);
+    color: var(--melody-pink-dark);
+    font-family: var(--font-heading);
+    font-weight: 700;
+    font-size: 0.85rem;
+    cursor: pointer;
+    transition: all 0.25s;
+    text-align: center;
+}
+
+.step-choice-btn:hover {
+    background: linear-gradient(135deg, var(--melody-pink-main) 0%, #e91e8c 100%);
+    color: white;
+    border-color: var(--melody-pink-main);
+    transform: scale(1.04);
+    box-shadow: 0 4px 18px rgba(255, 105, 180, 0.35);
+}
+
+.step-choice-btn:active {
+    transform: scale(0.96);
+}
+
+/* Breadcrumb Trail */
+.tx-breadcrumb {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    font-family: var(--font-heading);
+    font-weight: 700;
+    font-size: 0.85rem;
+    color: var(--melody-pink-main);
+}
+
+.crumb-item {
+    background: var(--melody-pink-main);
+    color: white;
+    padding: 0.3rem 0.75rem;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.crumb-item:hover {
+    background: var(--melody-pink-dark);
+    transform: scale(1.05);
+}
+
+.crumb-arrow {
+    color: var(--melody-pink-light);
+    font-size: 0.8rem;
+}
+
+/* Budget message callout */
+.tx-budget-msg {
+    background: linear-gradient(135deg, #fff5f8, #ffe8f0);
+    border: 2px solid var(--melody-pink-light);
+    border-radius: 12px;
+    padding: 0.75rem 1rem;
+    font-size: 0.85rem;
+    color: var(--melody-pink-dark);
+    font-weight: 600;
+    margin-bottom: 1rem;
+    line-height: 1.4;
+}
+
+/* ================================================
+   SETTINGS TABS
+================================================ */
+.settings-tabs {
+    display: flex;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+}
+
+.settings-tab {
+    flex: 1;
+    padding: 0.7rem 1rem;
+    border-radius: 16px;
+    border: 2px solid var(--melody-pink-light);
+    background: white;
+    color: var(--text-light);
+    font-family: var(--font-heading);
+    font-weight: 700;
+    font-size: 0.8rem;
+    cursor: pointer;
+    transition: all 0.25s;
+}
+
+.settings-tab.active {
+    background: var(--melody-pink-main);
+    color: white;
+    border-color: var(--melody-pink-main);
+    box-shadow: 0 3px 12px rgba(255, 105, 180, 0.3);
+}
+
+.settings-tab:hover:not(.active) {
+    background: var(--primary-bg);
+    border-color: var(--melody-pink-main);
+    color: var(--melody-pink-main);
+}
+
+.settings-panel.hidden {
+    display: none;
+}
+
+/* ================================================
+   FOOTER BAR
+================================================ */
+.app-footer {
+    position: fixed;
+    bottom: 0;
+    left: 50%;
+    transform: translateX(-50%);
     width: 100%;
-    height: 100%;
-    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.4), transparent);
-    transition: left 0.5s;
+    max-width: 750px;
+    display: flex;
+    justify-content: space-around;
+    align-items: center;
+    padding: 0.6rem 1rem;
+    background: linear-gradient(135deg, #fff0f5 0%, #ffe4ef 50%, #ffd6e7 100%);
+    border-top: 2px solid var(--melody-pink-light);
+    box-shadow: 0 -4px 20px rgba(255, 105, 180, 0.15);
+    z-index: 100;
+    border-radius: 20px 20px 0 0;
 }
 
-.menu-btn:hover::before {
-    left: 100%;
+.footer-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.15rem;
+    padding: 0.4rem 1rem;
+    border: none;
+    background: transparent;
+    color: var(--melody-pink-main);
+    font-family: var(--font-heading);
+    font-weight: 700;
+    font-size: 0.65rem;
+    cursor: pointer;
+    transition: all 0.2s;
+    border-radius: 12px;
 }
 
-.menu-btn i {
-    color: inherit;
+.footer-btn i {
+    width: 22px;
+    height: 22px;
 }
 
-.menu-btn:hover {
-    transform: translateY(-4px) scale(1.02);
-    box-shadow: 0 8px 25px rgba(255, 105, 180, 0.35);
-    border-color: transparent;
+.footer-btn:hover {
+    background: rgba(255, 105, 180, 0.12);
+    transform: scale(1.08);
+}
+
+.footer-home-btn {
+    background: var(--melody-pink-main);
+    color: white;
+    padding: 0.5rem 1.5rem;
+    border-radius: 999px;
+    box-shadow: 0 3px 14px rgba(255, 105, 180, 0.4);
+}
+
+.footer-home-btn:hover {
+    background: var(--melody-pink-dark);
     color: white;
 }
 
-.menu-btn:active {
-    transform: translateY(-1px) scale(0.98);
+.footer-logout-btn {
+    color: #e91e63;
 }
 
-/* Each button gets a unique pink shade */
-.menu-btn-1 {
-    background: linear-gradient(135deg, #ffe0ec 0%, #ffb6c1 100%);
+/* ================================================
+   BALANCE CARDS (baby pink flower shapes)
+================================================ */
+.balances-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    justify-content: center;
 }
 
-.menu-btn-1:hover {
-    background: linear-gradient(135deg, #ff69b4 0%, #ff85c8 100%);
+.balance-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 0.6rem 0.8rem;
+    border-radius: 16px;
+    background: linear-gradient(135deg, #fff5f8 0%, #ffe8f0 50%, #ffd6e7 100%);
+    border: 2px solid rgba(255, 182, 193, 0.5);
+    box-shadow: 0 2px 10px rgba(255, 105, 180, 0.1);
+    transition: transform 0.2s;
+    min-width: 90px;
+    flex: 0 0 calc(33% - 0.5rem);
 }
 
-.menu-btn-2 {
-    background: linear-gradient(135deg, #fce4ec 0%, #f8bbd0 100%);
+.balance-item:hover {
+    transform: scale(1.03);
 }
 
-.menu-btn-2:hover {
-    background: linear-gradient(135deg, #ec407a 0%, #f06292 100%);
+.balance-item strong {
+    font-size: 0.75rem;
+    color: var(--melody-pink-dark);
+    margin-bottom: 0.1rem;
 }
 
-.menu-btn-3 {
-    background: linear-gradient(135deg, #ffeef5 0%, #ffcce0 100%);
+.balance-item span {
+    font-size: 0.7rem;
+    color: var(--text-light);
+    font-weight: 600;
 }
 
-.menu-btn-3:hover {
-    background: linear-gradient(135deg, #e91e8c 0%, #f472b6 100%);
+/* Compact version at bottom of Record Transaction */
+.compact-balances {
+    opacity: 0.75;
+    padding: 0.6rem 0.8rem;
 }
 
-.menu-btn-4 {
-    background: linear-gradient(135deg, #fdf2f8 0%, #fbcfe8 100%);
+.compact-balances h3 {
+    margin-bottom: 0.3rem;
 }
 
-.menu-btn-4:hover {
-    background: linear-gradient(135deg, #db2777 0%, #ec4899 100%);
+.compact-balances .balance-item {
+    padding: 0.4rem 0.6rem;
 }
 
-.menu-btn-5 {
-    background: linear-gradient(135deg, #fff0f7 0%, #f9a8d4 100%);
+.compact-balances .balance-item strong {
+    font-size: 0.65rem;
 }
 
-.menu-btn-5:hover {
-    background: linear-gradient(135deg, #be185d 0%, #d84b90 100%);
+.compact-balances .balance-item span {
+    font-size: 0.6rem;
+}
+
+/* Balance section labels */
+.balance-section-label {
+    width: 100%;
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: var(--melody-pink-main);
+    margin: 0.4rem 0 0.2rem;
+    text-align: center;
+    font-family: var(--font-heading);
+}
+
+.balance-section-label.credit-label {
+    color: #e91e63;
+}
+
+.credit-balance-item {
+    background: linear-gradient(135deg, #fff5f5 0%, #ffe0e6 50%, #ffd0da 100%) !important;
+    border-color: rgba(233, 30, 99, 0.3) !important;
+}
+
+.credit-balance-item strong {
+    color: #e91e63 !important;
+}
+
+/* Credit Account Row in Settings */
+.credit-account-row {
+    border-left: 3px solid #e91e63;
+}
+
+/* ================================================
+   CREDIT PAYMENT VIEW
+================================================ */
+.credit-payment-card {
+    background: linear-gradient(135deg, #fff5f8 0%, #ffe8f0 100%);
+    border: 2px solid var(--melody-pink-light);
+    border-radius: 16px;
+    padding: 1rem 1.25rem;
+    margin-bottom: 0.75rem;
+    transition: all 0.25s;
+}
+
+.credit-payment-card:hover {
+    box-shadow: 0 4px 18px rgba(233, 30, 99, 0.15);
+    transform: translateY(-2px);
+}
+
+.credit-payment-card.credit-clear {
+    opacity: 0.65;
+    border-color: rgba(77, 175, 80, 0.3);
+    background: linear-gradient(135deg, #f0fff0 0%, #e8f5e9 100%);
+}
+
+.credit-payment-info h4 {
+    color: #e91e63;
+    font-family: var(--font-heading);
+    font-size: 1rem;
+    margin-bottom: 0.25rem;
+}
+
+.credit-owed {
+    font-size: 0.9rem;
+    color: var(--text-main);
+    font-weight: 600;
+}
+
+.credit-payment-actions {
+    display: flex;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+}
+
+.credit-payment-actions .step-choice-btn {
+    flex: 1;
+    padding: 0.6rem 0.75rem;
+    font-size: 0.8rem;
 }
 
 /* Views */
@@ -829,18 +1459,254 @@ select:focus {
     text-align: left;
 }
 
-/* Logout button */
-.logout-btn {
-    color: var(--melody-red) !important;
-    border: 1.5px solid rgba(255, 77, 77, 0.25) !important;
+/* ================================================
+   HEADER ICON BUTTONS (Backup & Logout)
+================================================ */
+.header-actions-top {
+    display: flex;
+    justify-content: center;
+    gap: 0.75rem;
 }
 
-.logout-btn:hover {
-    background: #fff0f0 !important;
-    color: var(--melody-red) !important;
+.header-icon-btn {
+    width: 42px;
+    height: 42px;
+    min-width: 42px;
+    border-radius: 50%;
+    border: 2px solid var(--melody-pink-light);
+    background: white;
+    color: var(--melody-pink-main);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.25s ease;
+    position: relative;
+    box-shadow: 0 2px 8px rgba(255, 105, 180, 0.15);
+    overflow: visible;
+}
+
+.header-icon-btn:hover {
+    background: var(--melody-pink-main);
+    color: white;
+    border-color: var(--melody-pink-main);
+    transform: scale(1.12);
+    box-shadow: 0 4px 18px rgba(255, 105, 180, 0.4);
+}
+
+.header-icon-btn i {
+    width: 20px;
+    height: 20px;
+}
+
+.logout-icon-btn {
+    color: var(--melody-red);
+    border-color: rgba(255, 77, 77, 0.3);
+}
+
+.logout-icon-btn:hover {
+    background: var(--melody-red);
+    color: white;
+    border-color: var(--melody-red);
+    box-shadow: 0 4px 18px rgba(255, 77, 77, 0.35);
+}
+
+/* CSS Tooltip on hover */
+.header-icon-btn[data-tooltip]::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    bottom: -28px;
+    left: 50%;
+    transform: translateX(-50%) scale(0.85);
+    background: var(--text-main);
+    color: white;
+    font-size: 0.68rem;
+    font-family: var(--font-body);
+    font-weight: 600;
+    padding: 3px 10px;
+    border-radius: 6px;
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s, transform 0.2s;
+    z-index: 10;
+}
+
+.header-icon-btn[data-tooltip]:hover::after {
+    opacity: 1;
+    transform: translateX(-50%) scale(1);
 }
 
 /* App wrapper hidden by default */
 #app-wrapper.hidden {
     display: none !important;
+}
+
+/* ================================================
+   WELCOME OVERLAY — Wave/Wind Transition
+================================================ */
+.welcome-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 10000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    background: linear-gradient(135deg, #fff0f5 0%, #ffe4ef 30%, #ffd6e7 60%, #ffb6c1 100%);
+}
+
+.welcome-wave {
+    position: absolute;
+    bottom: -30%;
+    left: -10%;
+    width: 120%;
+    height: 80%;
+    background: linear-gradient(180deg, rgba(255, 105, 180, 0.15) 0%, rgba(255, 182, 193, 0.3) 50%, rgba(255, 192, 203, 0.2) 100%);
+    border-radius: 40% 60% 50% 50%;
+    animation: waveFloat 3s ease-in-out infinite;
+}
+
+.welcome-wave.wave-2 {
+    bottom: -40%;
+    left: -5%;
+    width: 115%;
+    height: 70%;
+    background: linear-gradient(180deg, rgba(236, 64, 122, 0.12) 0%, rgba(255, 105, 180, 0.2) 50%, rgba(255, 182, 193, 0.15) 100%);
+    border-radius: 55% 45% 50% 50%;
+    animation: waveFloat 3.5s ease-in-out infinite reverse;
+    animation-delay: 0.3s;
+}
+
+.welcome-wave.wave-3 {
+    bottom: -50%;
+    left: -8%;
+    width: 118%;
+    height: 65%;
+    background: linear-gradient(180deg, rgba(216, 75, 144, 0.08) 0%, rgba(255, 105, 180, 0.15) 50%, rgba(255, 182, 193, 0.1) 100%);
+    border-radius: 45% 55% 50% 50%;
+    animation: waveFloat 4s ease-in-out infinite;
+    animation-delay: 0.6s;
+}
+
+@keyframes waveFloat {
+
+    0%,
+    100% {
+        transform: translateY(0) rotate(0deg);
+    }
+
+    50% {
+        transform: translateY(-30px) rotate(2deg);
+    }
+}
+
+.welcome-content {
+    position: relative;
+    z-index: 2;
+    text-align: center;
+    animation: welcomeFadeIn 0.8s ease-out 0.2s both;
+}
+
+.welcome-ribbon {
+    font-size: 4rem;
+    animation: bounce 1.5s infinite ease-in-out;
+    margin-bottom: 0.5rem;
+}
+
+.welcome-title {
+    font-family: var(--font-display);
+    font-size: 2.5rem;
+    background: linear-gradient(135deg, #ff69b4, #d84b90, #ff1493);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin-bottom: 0.5rem;
+    animation: welcomeSlideUp 0.6s ease-out 0.4s both;
+}
+
+.welcome-message {
+    color: var(--text-light);
+    font-family: var(--font-heading);
+    font-size: 1.1rem;
+    font-weight: 600;
+    max-width: 320px;
+    margin: 0 auto;
+    line-height: 1.5;
+    animation: welcomeSlideUp 0.6s ease-out 0.7s both;
+}
+
+.welcome-sparkles {
+    font-size: 1.5rem;
+    margin-top: 1rem;
+    animation: welcomeSlideUp 0.6s ease-out 0.9s both, sparkle-twinkle 1.5s ease-in-out infinite;
+}
+
+@keyframes welcomeFadeIn {
+    from {
+        opacity: 0;
+        transform: scale(0.9);
+    }
+
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+@keyframes welcomeSlideUp {
+    from {
+        opacity: 0;
+        transform: translateY(25px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* Welcome overlay exit animation */
+.welcome-overlay.farewell {
+    animation: welcomeSwipeOut 0.8s ease-in forwards;
+}
+
+@keyframes welcomeSwipeOut {
+    0% {
+        opacity: 1;
+        transform: translateX(0);
+    }
+
+    100% {
+        opacity: 0;
+        transform: translateX(100%);
+    }
+}
+
+/* ================================================
+   CATEGORY GROUP CARDS
+================================================ */
+.category-group-card {
+    border-left: 4px solid var(--melody-pink-main);
+    margin-bottom: 1rem;
+}
+
+.category-group-card h3 {
+    font-size: 1.1rem;
+    color: var(--melody-pink-dark);
+}
+
+.category-group-card:nth-child(1) {
+    border-left-color: #ff69b4;
+}
+
+.category-group-card:nth-child(2) {
+    border-left-color: #ec407a;
+}
+
+.category-group-card:nth-child(3) {
+    border-left-color: #f472b6;
 }

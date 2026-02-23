@@ -82,44 +82,68 @@
         </div>
     </div>
 
+    <!-- ===================== WELCOME OVERLAY ===================== -->
+    <div id="welcome-overlay" class="welcome-overlay hidden">
+        <div class="welcome-wave"></div>
+        <div class="welcome-wave wave-2"></div>
+        <div class="welcome-wave wave-3"></div>
+        <div class="welcome-content">
+            <div class="welcome-ribbon">🎀</div>
+            <h1 class="welcome-title" id="welcome-title">Welcome back!</h1>
+            <p class="welcome-message" id="welcome-message">You're doing amazing with your budget, babe! 💕</p>
+            <div class="welcome-sparkles">✨💖✨</div>
+        </div>
+    </div>
+
     <!-- ===================== MAIN APP ===================== -->
     <div id="app-wrapper" class="hidden">
         <div class="app-container">
-            <!-- Header -->
-            <header class="app-header">
-                <div class="melody-header-icon">🎀</div>
-                <h1 id="header-greeting">Hey!</h1>
-                <p class="subtitle">What are we doing today, babe? 💕</p>
-                <div class="header-actions"
-                    style="margin-top: 1rem; display: flex; justify-content: center; gap: 0.5rem; flex-wrap: wrap;">
-                    <button onclick="app.exportData()" class="back-btn" style="background: var(--primary-bg)"><i
-                            data-lucide="download"></i> Backup Data</button>
-                    <button onclick="handleLogout()" class="back-btn logout-btn"><i data-lucide="log-out"></i>
-                        Logout</button>
-                </div>
-            </header>
+            <!-- Header removed - actions moved to footer -->
 
-            <!-- Main Navigation / Dashboard -->
-            <nav id="main-menu" class="menu-grid active-view">
-                <button class="menu-btn menu-btn-1" onclick="app.navigateTo('view-budget-actual')">
-                    <i data-lucide="pie-chart"></i>
-                    <span>🌸 Check budget vs. actual</span>
+            <!-- Main Navigation — Flower Layout -->
+            <nav id="main-menu" class="flower-nav active-view">
+                <!-- Center Circle -->
+                <div class="flower-center">
+                    <div class="flower-ribbon">🎀</div>
+                    <h1 id="header-greeting" class="flower-greeting">Hey!</h1>
+                    <p class="flower-subtitle">What do you want to do today, babe? 💕</p>
+                </div>
+                <!-- Petals -->
+                <button class="flower-petal petal-1" onclick="app.navigateTo('view-budget-actual')">
+                    <div class="petal-content">
+                        <i data-lucide="pie-chart"></i>
+                        <span>Budget vs. Actual</span>
+                    </div>
                 </button>
-                <button class="menu-btn menu-btn-2" onclick="app.navigateTo('view-edit-budget')">
-                    <i data-lucide="edit-3"></i>
-                    <span>🌷 Edit budget</span>
+                <button class="flower-petal petal-2" onclick="app.navigateTo('view-edit-budget')">
+                    <div class="petal-content">
+                        <i data-lucide="edit-3"></i>
+                        <span>Edit Budget</span>
+                    </div>
                 </button>
-                <button class="menu-btn menu-btn-3" onclick="app.navigateTo('view-record-transaction')">
-                    <i data-lucide="plus-circle"></i>
-                    <span>💖 Record transaction</span>
+                <button class="flower-petal petal-3" onclick="app.navigateTo('view-record-transaction')">
+                    <div class="petal-content">
+                        <i data-lucide="plus-circle"></i>
+                        <span>Record Transaction</span>
+                    </div>
                 </button>
-                <button class="menu-btn menu-btn-4" onclick="app.navigateTo('view-set-balances')">
-                    <i data-lucide="wallet"></i>
-                    <span>🌺 Set beginning balance</span>
+                <button class="flower-petal petal-4" onclick="app.navigateTo('view-set-balances')">
+                    <div class="petal-content">
+                        <i data-lucide="wallet"></i>
+                        <span>Set Balance</span>
+                    </div>
                 </button>
-                <button class="menu-btn menu-btn-5" onclick="app.navigateTo('view-manage-settings')">
-                    <i data-lucide="settings"></i>
-                    <span>🎀 Manage accounts &amp; categories</span>
+                <button class="flower-petal petal-5" onclick="app.navigateTo('view-manage-settings')">
+                    <div class="petal-content">
+                        <i data-lucide="settings"></i>
+                        <span>Settings</span>
+                    </div>
+                </button>
+                <button class="flower-petal petal-6" onclick="app.navigateTo('view-credit-payment')">
+                    <div class="petal-content">
+                        <i data-lucide="credit-card"></i>
+                        <span>Credit Payment</span>
+                    </div>
                 </button>
             </nav>
 
@@ -131,8 +155,29 @@
                     <h2>Budget vs. Actual</h2>
                 </div>
 
+                <!-- Time Period Filter -->
+                <div class="card filter-card">
+                    <div class="filter-row">
+                        <label class="filter-label">Period:</label>
+                        <select id="dashboard-period" onchange="app.renderDashboard()">
+                            <option value="month">This Month</option>
+                            <option value="year">This Year</option>
+                        </select>
+                    </div>
+                    <div class="chart-tabs" id="chart-tabs">
+                        <button class="chart-tab active" data-view="category"
+                            onclick="app.switchChartView('category')">By Category</button>
+                        <button class="chart-tab" data-view="fixvar" onclick="app.switchChartView('fixvar')">Fixed vs
+                            Variable</button>
+                        <button class="chart-tab" data-view="typecomp" onclick="app.switchChartView('typecomp')">Income
+                            vs Expense</button>
+                        <button class="chart-tab" data-view="cashdebt" onclick="app.switchChartView('cashdebt')">Cash vs
+                            Debt</button>
+                    </div>
+                </div>
+
                 <div class="card">
-                    <h3>Monthly Overview</h3>
+                    <h3 id="chart1-title">Monthly Overview</h3>
                     <div class="chart-container">
                         <canvas id="monthlyPieChart"></canvas>
                     </div>
@@ -146,14 +191,14 @@
                 </div>
 
                 <div class="card">
-                    <h3>Category Breakdown</h3>
+                    <h3 id="progress-title">Category Breakdown</h3>
                     <div id="category-progress-container">
                         <!-- Progress bars generated via JS -->
                     </div>
                 </div>
             </section>
 
-            <!-- View 2: Edit Budget -->
+            <!-- View 2: Edit Budget (Step Wizard) -->
             <section id="view-edit-budget" class="view-section hidden">
                 <div class="view-header">
                     <button class="back-btn" onclick="app.navigateTo('main-menu')"><i data-lucide="arrow-left"></i>
@@ -161,17 +206,44 @@
                     <h2>Edit Budget</h2>
                 </div>
 
-                <div class="card">
+                <!-- Step 1: Choose Type -->
+                <div class="card" id="budget-step-type">
+                    <h3>What budget do you want to set? 💕</h3>
+                    <div class="step-buttons">
+                        <button class="step-choice-btn income-btn" onclick="app.budgetChooseType('income')"> 💰
+                            Income</button>
+                        <button class="step-choice-btn expense-btn" onclick="app.budgetChooseType('expense')"> 💸
+                            Expense</button>
+                        <button class="step-choice-btn savings-btn" onclick="app.budgetChooseType('savings')"> 🐷
+                            Savings</button>
+                    </div>
+                </div>
+
+                <!-- Step 2: Choose Group (Fixed/Variable or Personal/Shared/Not for Me) -->
+                <div class="card hidden" id="budget-step-group">
+                    <h3 id="budget-step-group-title">Choose...</h3>
+                    <div class="step-buttons" id="budget-step-group-buttons"></div>
+                </div>
+
+                <!-- Step 3: Choose Category -->
+                <div class="card hidden" id="budget-step-category">
+                    <h3 id="budget-step-category-title">Choose category...</h3>
+                    <div class="step-buttons" id="budget-step-category-buttons"></div>
+                </div>
+
+                <!-- Step 4: Amount Form -->
+                <div class="card hidden" id="budget-step-form">
                     <form id="edit-budget-form" onsubmit="app.handleEditBudget(event)">
+                        <input type="hidden" id="budget-category">
+                        <input type="hidden" id="budget-type">
+                        <p id="budget-selected-label" class="tx-budget-msg"
+                            style="display:block; color: var(--melody-pink-dark); font-weight: 700; margin-bottom: 1rem;">
+                        </p>
                         <div class="form-group">
-                            <label for="budget-category">Category</label>
-                            <input type="text" id="budget-category" placeholder="e.g., Shopping, Food" required>
-                        </div>
-                        <div class="form-group">
-                            <label for="budget-amount">Monthly Amount (₱)</label>
+                            <label for="budget-amount" id="budget-amount-label">Monthly Amount (₱)</label>
                             <input type="number" id="budget-amount" step="0.01" min="0" placeholder="0.00" required>
                         </div>
-                        <button type="submit" class="primary-btn">Save Budget Item</button>
+                        <button type="submit" class="primary-btn">Save Budget 💕</button>
                     </form>
                 </div>
 
@@ -183,7 +255,7 @@
                 </div>
             </section>
 
-            <!-- View 3: Record Transaction -->
+            <!-- View 3: Record Transaction (Step Wizard) -->
             <section id="view-record-transaction" class="view-section hidden">
                 <div class="view-header">
                     <button class="back-btn" onclick="app.navigateTo('main-menu')"><i data-lucide="arrow-left"></i>
@@ -191,60 +263,51 @@
                     <h2>Record Transaction</h2>
                 </div>
 
-                <div class="card account-balances-card">
-                    <h3>Account Balances</h3>
-                    <div id="account-balances-grid" class="balances-grid">
-                        <!-- Balances generated via JS -->
+                <!-- Breadcrumb Trail -->
+                <div class="card" id="tx-breadcrumb-card" style="display:none">
+                    <div id="tx-breadcrumb" class="tx-breadcrumb"></div>
+                </div>
+
+                <!-- Step 1: Choose Type -->
+                <div class="card" id="tx-step-type">
+                    <h3>What would you like to record? 💕</h3>
+                    <div class="step-buttons">
+                        <button class="step-choice-btn income-btn" onclick="app.txChooseType('income')"> 💰
+                            Income</button>
+                        <button class="step-choice-btn expense-btn" onclick="app.txChooseType('expense')"> 💸
+                            Expense</button>
+                        <button class="step-choice-btn savings-btn" onclick="app.txChooseType('savings')"> 🐷
+                            Savings</button>
+                        <button class="step-choice-btn" onclick="app.txChooseType('transfer')"> 🔄
+                            Fund Transfer</button>
                     </div>
                 </div>
 
-                <div class="card">
+                <!-- Step 2: Dynamic choices -->
+                <div class="card hidden" id="tx-step-2">
+                    <h3 id="tx-step-2-title">Choose...</h3>
+                    <div class="step-buttons" id="tx-step-2-buttons"></div>
+                </div>
+
+                <!-- Step 3: More choices -->
+                <div class="card hidden" id="tx-step-3">
+                    <h3 id="tx-step-3-title">Choose...</h3>
+                    <div class="step-buttons" id="tx-step-3-buttons"></div>
+                </div>
+
+                <!-- Step 4: Even more choices (cash/credit, etc.) -->
+                <div class="card hidden" id="tx-step-4">
+                    <h3 id="tx-step-4-title">Choose...</h3>
+                    <div class="step-buttons" id="tx-step-4-buttons"></div>
+                </div>
+
+                <!-- Final Form -->
+                <div class="card hidden" id="tx-step-form">
                     <form id="record-transaction-form" onsubmit="app.handleRecordTransaction(event)">
-                        <div class="form-group">
-                            <label for="transaction-type">Type</label>
-                            <select id="transaction-type" onchange="app.updateTransactionFormContext()" required>
-                                <option value="expense">Expense (-)</option>
-                                <option value="income">Income (+)</option>
-                                <option value="savings">Transfer to Savings</option>
-                                <option value="debt">Record Debt / Liability</option>
-                                <option value="debt_payment">Pay Debt (-)</option>
-                                <option value="transfer">Account Transfer</option>
-                            </select>
-                        </div>
-
-                        <div class="form-group" id="group-sub-type">
-                            <label for="transaction-sub-type">Category / Source</label>
-                            <select id="transaction-sub-type" required>
-                                <!-- Options JS -->
-                            </select>
-                        </div>
-
-                        <div class="form-group hidden" id="group-expense-kind">
-                            <label for="expense-kind">What kind of expense?</label>
-                            <select id="expense-kind">
-                                <!-- Options JS: Bills, Shopping, Food, Transpo, etc. -->
-                            </select>
-                        </div>
-
-                        <div class="form-group">
-                            <label for="transaction-amount">Amount</label>
-                            <input type="number" id="transaction-amount" step="0.01" min="0.01" placeholder="0.00"
-                                required>
-                        </div>
-
-                        <div class="form-group" id="group-account-from">
-                            <label for="account-from">Paid From / Source Account</label>
-                            <select id="account-from">
-                                <!-- Options JS -->
-                            </select>
-                        </div>
-
-                        <div class="form-group hidden" id="group-account-to">
-                            <label for="account-to">To Account</label>
-                            <select id="account-to">
-                                <!-- Options JS -->
-                            </select>
-                        </div>
+                        <input type="hidden" id="transaction-type">
+                        <input type="hidden" id="transaction-sub-type">
+                        <input type="hidden" id="expense-kind">
+                        <input type="hidden" id="tx-payment-method">
 
                         <div class="form-group">
                             <label for="transaction-date">Date</label>
@@ -252,12 +315,42 @@
                         </div>
 
                         <div class="form-group">
-                            <label for="transaction-note">Note (Optional)</label>
+                            <label for="transaction-amount" id="tx-amount-label">Amount</label>
+                            <input type="number" id="transaction-amount" step="0.01" min="0.01" placeholder="0.00"
+                                required>
+                        </div>
+
+                        <div class="form-group" id="group-account-from">
+                            <label for="account-from" id="tx-account-label">Money Account</label>
+                            <select id="account-from"></select>
+                        </div>
+
+                        <div class="form-group hidden" id="group-account-to">
+                            <label for="account-to">To Account</label>
+                            <select id="account-to"></select>
+                        </div>
+
+                        <!-- Credit Due Date (shown only for credit payments) -->
+                        <div class="form-group hidden" id="group-credit-due">
+                            <label for="credit-due-date">💳 Credit Due Date</label>
+                            <input type="date" id="credit-due-date">
+                        </div>
+
+                        <div class="form-group">
+                            <label for="transaction-note">Notes (Optional)</label>
                             <input type="text" id="transaction-note" placeholder="What was this for?">
                         </div>
 
-                        <button type="submit" class="primary-btn">Record</button>
+                        <p id="tx-budget-message" class="tx-budget-msg" style="display:none"></p>
+
+                        <button type="submit" class="primary-btn">Record 💕</button>
                     </form>
+                </div>
+
+                <!-- Account Balances (compact, at bottom) -->
+                <div class="card account-balances-card compact-balances">
+                    <h3 style="font-size:0.85rem; color: var(--melody-pink-main);">Account Balances</h3>
+                    <div id="account-balances-grid" class="balances-grid"></div>
                 </div>
             </section>
 
@@ -282,36 +375,94 @@
                 </div>
             </section>
 
-            <!-- View 5: Manage Accounts & Categories -->
+            <!-- View: Credit Payment -->
+            <section id="view-credit-payment" class="view-section hidden">
+                <div class="view-header">
+                    <button class="back-btn" onclick="app.navigateTo('main-menu')"><i data-lucide="arrow-left"></i>
+                        Back</button>
+                    <h2>Credit Payment 💳</h2>
+                </div>
+
+                <div class="card">
+                    <p style="color: var(--text-light); font-size: 0.9rem; margin-bottom: 1rem;">Pay off your credit
+                        accounts! Choose which one to pay below~ 💕</p>
+                    <div id="credit-payment-list">
+                        <!-- Generated by JS -->
+                    </div>
+                </div>
+
+                <!-- Payment Form (hidden until Pay Partly / Pay Full is clicked) -->
+                <div class="card hidden" id="credit-payment-form-card">
+                    <form onsubmit="app.handleCreditPayment(event)">
+                        <p id="credit-pay-label" class="tx-budget-msg" style="display:block; font-weight: 700;"></p>
+                        <div class="form-group">
+                            <label for="credit-pay-amount">Payment Amount (₱)</label>
+                            <input type="number" id="credit-pay-amount" step="0.01" min="0.01" placeholder="0.00"
+                                required>
+                        </div>
+                        <div class="form-group">
+                            <label for="credit-pay-from">Pay From (Debit Account)</label>
+                            <select id="credit-pay-from"></select>
+                        </div>
+                        <button type="submit" class="primary-btn">Pay Now 💖</button>
+                    </form>
+                </div>
+            </section>
+
+            <!-- View 5: Settings -->
             <section id="view-manage-settings" class="view-section hidden">
                 <div class="view-header">
                     <button class="back-btn" onclick="app.navigateTo('main-menu')"><i data-lucide="arrow-left"></i>
                         Back</button>
-                    <h2>Manage Accounts &amp; Categories</h2>
+                    <h2>Settings</h2>
                 </div>
 
-                <!-- Account Management -->
-                <div class="card">
-                    <h3>🏦 Your Accounts</h3>
-                    <ul id="account-manager-list" class="item-list">
-                        <!-- Generated by JS -->
-                    </ul>
-                    <form class="add-cat-row" onsubmit="app.handleAddAccount(event); return false;"
-                        style="margin-top: 1rem;">
-                        <input type="text" id="new-account-name" placeholder="New account name..." class="inline-input"
-                            required>
-                        <input type="number" id="new-account-balance" placeholder="Balance" step="0.01" min="0"
-                            class="inline-input" style="max-width: 120px;">
-                        <button type="submit" class="add-btn"><i data-lucide="plus"></i></button>
-                    </form>
+                <!-- Settings Tabs -->
+                <div class="settings-tabs">
+                    <button class="settings-tab active" onclick="app.switchSettingsTab('money')" id="stab-money">🏦
+                        Money Accounts</button>
+                    <button class="settings-tab" onclick="app.switchSettingsTab('transaction')" id="stab-transaction">📋
+                        Transaction Accounts</button>
                 </div>
 
-                <!-- Category Management -->
-                <div id="category-manager-container">
-                    <!-- Generated by JS per type -->
+                <div id="settings-money" class="settings-panel">
+                    <div class="card">
+                        <h3>🏦 Debit & Credit Accounts</h3>
+                        <ul id="account-manager-list" class="item-list"></ul>
+                    </div>
+                </div>
+
+                <!-- Tab 2: Transaction Accounts -->
+                <div id="settings-transaction" class="settings-panel hidden">
+                    <!-- Sub-tabs for Income / Expense / Savings -->
+                    <div class="chart-tabs" style="margin-bottom: 1rem;">
+                        <button class="chart-tab active" onclick="app.switchTxAccountTab('income')"
+                            id="txatab-income">💰 Income</button>
+                        <button class="chart-tab" onclick="app.switchTxAccountTab('expense')" id="txatab-expense">💸
+                            Expense</button>
+                        <button class="chart-tab" onclick="app.switchTxAccountTab('savings')" id="txatab-savings">🐷
+                            Savings</button>
+                    </div>
+                    <div id="tx-account-content"></div>
                 </div>
             </section>
 
+        </div>
+
+        <!-- Bottom Footer Bar -->
+        <div class="app-footer">
+            <button onclick="app.exportData()" class="footer-btn" aria-label="Backup Data">
+                <i data-lucide="download"></i>
+                <span>Backup</span>
+            </button>
+            <button onclick="app.navigateTo('main-menu')" class="footer-btn footer-home-btn" aria-label="Home">
+                <i data-lucide="home"></i>
+                <span>Home</span>
+            </button>
+            <button onclick="handleLogout()" class="footer-btn footer-logout-btn" aria-label="Logout">
+                <i data-lucide="log-out"></i>
+                <span>Logout</span>
+            </button>
         </div>
     </div>
 

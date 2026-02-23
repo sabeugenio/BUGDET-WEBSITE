@@ -3,6 +3,9 @@
    Multi-User SQLite Auth + Per-User Budget Data
 ================================================ */
 
+/* Format peso amounts with commas */
+function fmtPeso(n) { return '\u20b1' + Number(n).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+
 /* ================================================
    CONSTANTS
 ================================================ */
@@ -14,11 +17,36 @@ const DEFAULT_ACCOUNTS = {
     'mobile2': { name: 'Mobile Bank 2', balance: 0 }
 };
 
+const DEFAULT_CREDIT_ACCOUNTS = {
+    'cc1': { name: 'Credit Card 1', balance: 0 },
+    'shopee': { name: 'ShopeePay Later', balance: 0 },
+    'tiktok': { name: 'TikTok Pay Later', balance: 0 },
+    'billease': { name: 'Billease', balance: 0 },
+    'atome': { name: 'Atome', balance: 0 }
+};
+
 const DEFAULT_CATEGORIES = {
     expense: ['Fixed', 'Variable'],
-    expense_kind: ['Bills', 'Shopping', 'Food', 'Transportation'],
+    expense_kind: [
+        { name: 'Tuition', group: 'Fixed' },
+        { name: 'Phone Installment', group: 'Fixed' },
+        { name: 'WiFi', group: 'Fixed' },
+        { name: 'Water', group: 'Variable' },
+        { name: 'Electricity', group: 'Variable' },
+        { name: 'Food', group: 'Variable' },
+        { name: 'Transportation', group: 'Variable' }
+    ],
     income: ['Full-time Income', 'Part-time Income', 'Freelance', 'Extra Income'],
-    savings: ['Individual Savings', 'Joint Savings', 'For Soleil'],
+    savings: [
+        { name: 'Health', group: 'Personal' },
+        { name: 'Fun', group: 'Personal' },
+        { name: 'Work', group: 'Personal' },
+        { name: 'Home', group: 'Shared' },
+        { name: 'Car', group: 'Shared' },
+        { name: "Baby's Health", group: 'Not for Me' },
+        { name: "Baby's Birthday", group: 'Not for Me' },
+        { name: "Baby's Other Needs", group: 'Not for Me' }
+    ],
     debt: ['New Liability'],
     debt_payment: ['Debt Repayment'],
     transfer: ['Internal Transfer']
@@ -68,8 +96,10 @@ class SharedDB {
             this.db = new SQL.Database(new Uint8Array(savedData));
         } else {
             this.db = new SQL.Database();
-            this.createTables();
         }
+        // Always run createTables — it uses CREATE TABLE IF NOT EXISTS
+        // and includes ALTER TABLE migrations for schema upgrades
+        this.createTables();
     }
 
     createTables() {
@@ -91,6 +121,7 @@ class SharedDB {
                 user_id INTEGER NOT NULL,
                 name TEXT NOT NULL,
                 balance REAL DEFAULT 0,
+                account_type TEXT DEFAULT 'money',
                 PRIMARY KEY (id, user_id)
             );
         `);
@@ -120,7 +151,9 @@ class SharedDB {
                 year INTEGER,
                 account_id TEXT,
                 from_id TEXT,
-                to_id TEXT
+                to_id TEXT,
+                credit_due_date TEXT,
+                payment_method TEXT
             );
         `);
 
@@ -130,9 +163,16 @@ class SharedDB {
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 user_id INTEGER NOT NULL,
                 type TEXT NOT NULL,
-                name TEXT NOT NULL
+                name TEXT NOT NULL,
+                group_name TEXT
             );
         `);
+
+        // Migrations for existing databases
+        try { this.db.run(`ALTER TABLE transactions ADD COLUMN credit_due_date TEXT`); } catch (e) { }
+        try { this.db.run(`ALTER TABLE transactions ADD COLUMN payment_method TEXT`); } catch (e) { }
+        try { this.db.run(`ALTER TABLE categories ADD COLUMN group_name TEXT`); } catch (e) { }
+        try { this.db.run(`ALTER TABLE accounts ADD COLUMN account_type TEXT DEFAULT 'money'`); } catch (e) { }
     }
 
     async persist() {
@@ -224,34 +264,60 @@ class SharedDB {
     }
 
     /* ---- ACCOUNT METHODS ---- */
-    getAccounts(userId) {
-        const rows = this.db.exec(
-            "SELECT id, name, balance FROM accounts WHERE user_id = ? ORDER BY rowid",
-            [userId]
-        );
+    getAccounts(userId, accountType) {
+        let sql = "SELECT id, name, balance, account_type FROM accounts WHERE user_id = ?";
+        const params = [userId];
+        if (accountType) {
+            sql += " AND account_type = ?";
+            params.push(accountType);
+        }
+        sql += " ORDER BY rowid";
+        const rows = this.db.exec(sql, params);
         if (!rows.length) return {};
         const result = {};
-        rows[0].values.forEach(([id, name, balance]) => {
-            result[id] = { name, balance };
+        rows[0].values.forEach(([id, name, balance, atype]) => {
+            result[id] = { name, balance, accountType: atype || 'money' };
         });
         return result;
     }
 
+    getMoneyAccounts(userId) {
+        return this.getAccounts(userId, 'money');
+    }
+
+    getCreditAccounts(userId) {
+        return this.getAccounts(userId, 'credit');
+    }
+
     seedDefaultsForUser(userId) {
-        // Seed accounts
+        // Seed debit accounts
         Object.entries(DEFAULT_ACCOUNTS).forEach(([id, acc]) => {
             this.db.run(
-                "INSERT OR IGNORE INTO accounts (id, user_id, name, balance) VALUES (?, ?, ?, ?)",
-                [id, userId, acc.name, acc.balance]
+                "INSERT OR IGNORE INTO accounts (id, user_id, name, balance, account_type) VALUES (?, ?, ?, ?, ?)",
+                [id, userId, acc.name, acc.balance, 'money']
+            );
+        });
+        // Seed credit accounts
+        Object.entries(DEFAULT_CREDIT_ACCOUNTS).forEach(([id, acc]) => {
+            this.db.run(
+                "INSERT OR IGNORE INTO accounts (id, user_id, name, balance, account_type) VALUES (?, ?, ?, ?, ?)",
+                [id, userId, acc.name, acc.balance, 'credit']
             );
         });
         // Seed categories
         Object.entries(DEFAULT_CATEGORIES).forEach(([type, cats]) => {
-            cats.forEach(name => {
-                this.db.run(
-                    "INSERT INTO categories (user_id, type, name) VALUES (?, ?, ?)",
-                    [userId, type, name]
-                );
+            cats.forEach(item => {
+                if (typeof item === 'object') {
+                    this.db.run(
+                        "INSERT INTO categories (user_id, type, name, group_name) VALUES (?, ?, ?, ?)",
+                        [userId, type, item.name, item.group]
+                    );
+                } else {
+                    this.db.run(
+                        "INSERT INTO categories (user_id, type, name) VALUES (?, ?, ?)",
+                        [userId, type, item]
+                    );
+                }
             });
         });
     }
@@ -272,8 +338,8 @@ class SharedDB {
         this.db.run("UPDATE accounts SET name = ? WHERE id = ? AND user_id = ?", [name, id, userId]);
     }
 
-    addAccount(userId, id, name, balance) {
-        this.db.run("INSERT INTO accounts (id, user_id, name, balance) VALUES (?, ?, ?, ?)", [id, userId, name, balance]);
+    addAccount(userId, id, name, balance, accountType) {
+        this.db.run("INSERT INTO accounts (id, user_id, name, balance, account_type) VALUES (?, ?, ?, ?, ?)", [id, userId, name, balance, accountType || 'money']);
     }
 
     deleteAccount(userId, id) {
@@ -314,38 +380,46 @@ class SharedDB {
     /* ---- TRANSACTION METHODS ---- */
     addTransaction(userId, tx) {
         this.db.run(
-            "INSERT INTO transactions (user_id, type, category, amount, date, note, month, year, account_id, from_id, to_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            [userId, tx.type, tx.category, tx.amount, tx.date, tx.note, tx.month, tx.year, tx.accountId || null, tx.fromId || null, tx.toId || null]
+            "INSERT INTO transactions (user_id, type, category, amount, date, note, month, year, account_id, from_id, to_id, credit_due_date, payment_method) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [userId, tx.type, tx.category, tx.amount, tx.date, tx.note, tx.month, tx.year, tx.accountId || null, tx.fromId || null, tx.toId || null, tx.creditDueDate || null, tx.paymentMethod || null]
         );
     }
 
     getTransactions(userId) {
         const rows = this.db.exec(
-            "SELECT id, type, category, amount, date, note, month, year, account_id, from_id, to_id FROM transactions WHERE user_id = ? ORDER BY date DESC",
+            "SELECT id, type, category, amount, date, note, month, year, account_id, from_id, to_id, credit_due_date, payment_method FROM transactions WHERE user_id = ? ORDER BY date DESC",
             [userId]
         );
         if (!rows.length) return [];
-        return rows[0].values.map(([id, type, category, amount, date, note, month, year, account_id, from_id, to_id]) => ({
-            id, type, category, amount, date, note, month, year, accountId: account_id, fromId: from_id, toId: to_id
+        return rows[0].values.map(([id, type, category, amount, date, note, month, year, account_id, from_id, to_id, credit_due_date, payment_method]) => ({
+            id, type, category, amount, date, note, month, year, accountId: account_id, fromId: from_id, toId: to_id, creditDueDate: credit_due_date, paymentMethod: payment_method
         }));
     }
 
     /* ---- CATEGORY METHODS ---- */
     getCategories(userId, type) {
         const rows = this.db.exec(
-            "SELECT name FROM categories WHERE user_id = ? AND type = ? ORDER BY rowid",
+            "SELECT name, group_name FROM categories WHERE user_id = ? AND type = ? ORDER BY rowid",
             [userId, type]
         );
         if (!rows.length) return [];
-        return rows[0].values.map(r => r[0]);
+        return rows[0].values.map(r => ({ name: r[0], group: r[1] }));
     }
 
-    addCategory(userId, type, name) {
-        this.db.run("INSERT INTO categories (user_id, type, name) VALUES (?, ?, ?)", [userId, type, name]);
+    getCategoryNames(userId, type) {
+        return this.getCategories(userId, type).map(c => c.name);
+    }
+
+    addCategory(userId, type, name, groupName) {
+        this.db.run("INSERT INTO categories (user_id, type, name, group_name) VALUES (?, ?, ?, ?)", [userId, type, name, groupName || null]);
     }
 
     renameCategory(userId, type, oldName, newName) {
         this.db.run("UPDATE categories SET name = ? WHERE user_id = ? AND type = ? AND name = ?", [newName, userId, type, oldName]);
+    }
+
+    updateCategoryGroup(userId, type, name, groupName) {
+        this.db.run("UPDATE categories SET group_name = ? WHERE user_id = ? AND type = ? AND name = ?", [groupName, userId, type, name]);
     }
 
     deleteCategoryByName(userId, type, name) {
@@ -617,6 +691,17 @@ function getKikayPhrase(type, amount, budgetPercent) {
         ]);
     }
 
+    if (type === 'credit_payment') {
+        return pick([
+            'Bayad utang queen! Responsible naman pala~ 💳✅',
+            'One step closer to zero debt, babe! 🎀💪',
+            'Paying off credit like a boss! Proud of you! 💖✨',
+            'Credit card? More like credit CLEARED! 💕🌸',
+            'Debt repayment era = glow up era! 👑💳',
+            'Bye debt! Hello financial freedom~ 🌷💰'
+        ]);
+    }
+
     return 'Transaction recorded! 🌸';
 }
 
@@ -714,12 +799,42 @@ async function bootApp(user) {
         await sharedDB.persist();
     }
 
-    document.getElementById('login-screen').classList.add('hidden');
-    document.getElementById('app-wrapper').classList.remove('hidden');
-    document.getElementById('header-greeting').textContent = `Hey, ${user.displayName}!`;
+    // ---- Welcome Transition ----
+    const welcomeMessages = [
+        `You're amazing at managing your budget, ${user.displayName}! Keep it up babe~ 💕`,
+        `Being mindful of your spending is so attractive, ${user.displayName}! Slay queen~ 👑`,
+        `Every peso saved is a step closer to your dreams, ${user.displayName}! 🌸`,
+        `Look at you being all financially responsible! So proud of you, ${user.displayName}! 💖`,
+        `${user.displayName}, your budgeting game is on point! Let's keep going~ ✨`,
+        `Hey ${user.displayName}! Saving money today, slaying goals tomorrow! 🎀`,
+        `${user.displayName}, conscious spending = future you thanking present you! 💗`,
+        `Smart, cute, and good with money?! That's you, ${user.displayName}! 🌷`,
+    ];
+    const randomMsg = welcomeMessages[Math.floor(Math.random() * welcomeMessages.length)];
 
-    app = new BudgetApp(user.id);
-    app.start();
+    const overlay = document.getElementById('welcome-overlay');
+    document.getElementById('welcome-title').textContent = `Welcome back, ${user.displayName}!`;
+    document.getElementById('welcome-message').textContent = randomMsg;
+
+    document.getElementById('login-screen').classList.add('hidden');
+    overlay.classList.remove('hidden');
+
+    // After 3 seconds, swipe out and show app
+    setTimeout(() => {
+        overlay.classList.add('farewell');
+        setTimeout(() => {
+            overlay.classList.add('hidden');
+            overlay.classList.remove('farewell');
+            document.getElementById('app-wrapper').classList.remove('hidden');
+            document.getElementById('header-greeting').textContent = `Hey, ${user.displayName}!`;
+
+            app = new BudgetApp(user.id);
+            app.start();
+
+            // Check for upcoming credit due dates
+            setTimeout(() => app.checkCreditDues(), 500);
+        }, 800);
+    }, 3000);
 }
 
 /* ================================================
@@ -737,8 +852,20 @@ class BudgetApp {
     }
 
     start() {
+        // Fix existing accounts that have NULL account_type (from before credit update)
+        sharedDB.db.run("UPDATE accounts SET account_type = 'money' WHERE account_type IS NULL AND user_id = ?", [this.userId]);
+
+        // Migrate: seed credit accounts for existing users who don't have them
+        const creditAccs = this.creditAccounts();
+        if (Object.keys(creditAccs).length === 0) {
+            Object.entries(DEFAULT_CREDIT_ACCOUNTS).forEach(([id, acc]) => {
+                sharedDB.addAccount(this.userId, id, acc.name, acc.balance, 'credit');
+            });
+        }
+        // Persist all migrations
+        sharedDB.persist();
+
         document.getElementById('transaction-date').valueAsDate = new Date();
-        this.updateTransactionFormContext();
         this.renderBalances();
         this.renderBudgets();
         this.renderDashboard();
@@ -749,6 +876,8 @@ class BudgetApp {
     }
 
     accounts() { return sharedDB.getAccounts(this.userId); }
+    debitAccounts() { return sharedDB.getMoneyAccounts(this.userId); }
+    creditAccounts() { return sharedDB.getCreditAccounts(this.userId); }
     budgets() { return sharedDB.getBudgets(this.userId); }
     transactions() { return sharedDB.getTransactions(this.userId); }
 
@@ -758,7 +887,7 @@ class BudgetApp {
     }
 
     navigateTo(viewId) {
-        document.querySelectorAll('.view-section, .menu-grid').forEach(el => {
+        document.querySelectorAll('.view-section, #main-menu').forEach(el => {
             el.classList.add('hidden');
             el.classList.remove('active-view');
         });
@@ -769,81 +898,410 @@ class BudgetApp {
         if (viewId === 'view-budget-actual') this.renderDashboard();
         else if (viewId === 'view-record-transaction') {
             this.populateAccountDropdowns();
-            this.updateTransactionFormContext();
+            this.resetTxWizard();
+        } else if (viewId === 'view-edit-budget') {
+            this.resetBudgetWizard();
+            this.renderBudgets();
         } else if (viewId === 'view-set-balances') this.renderBalanceInputs();
         else if (viewId === 'view-manage-settings') {
             this.renderAccountManager();
-            this.renderCategoryManager();
+            this.switchSettingsTab('money');
+        } else if (viewId === 'view-credit-payment') {
+            this.renderCreditPaymentView();
         }
         lucide.createIcons();
     }
 
     /* ================================================
-       TRANSACTION FORM CONTEXT
-    ================================================ */
-    updateTransactionFormContext() {
-        const type = document.getElementById('transaction-type').value;
-        const subTypeDropdown = document.getElementById('transaction-sub-type');
-        const fromGroup = document.getElementById('group-account-from');
-        const toGroup = document.getElementById('group-account-to');
-        const subTypeGroup = document.getElementById('group-sub-type');
-        const expenseKindGroup = document.getElementById('group-expense-kind');
-        const expenseKindDropdown = document.getElementById('expense-kind');
-
-        subTypeDropdown.innerHTML = '';
-        const cats = sharedDB.getCategories(this.userId, type);
-        if (cats.length > 0) {
-            cats.forEach(name => {
-                const opt = document.createElement('option');
-                opt.value = name; opt.textContent = name;
-                subTypeDropdown.appendChild(opt);
-            });
-            subTypeGroup.classList.remove('hidden');
-        } else {
-            subTypeGroup.classList.add('hidden');
-        }
-
-        if (type === 'expense') {
-            subTypeGroup.querySelector('label').textContent = 'Fixed or Variable?';
-            expenseKindDropdown.innerHTML = '';
-            const kinds = sharedDB.getCategories(this.userId, 'expense_kind');
-            kinds.forEach(name => {
-                const opt = document.createElement('option');
-                opt.value = name; opt.textContent = name;
-                expenseKindDropdown.appendChild(opt);
-            });
-            this.budgets().forEach(b => {
-                const opt = document.createElement('option');
-                opt.value = b.category; opt.textContent = b.category;
-                expenseKindDropdown.appendChild(opt);
-            });
-            expenseKindGroup.classList.remove('hidden');
-        } else {
-            subTypeGroup.querySelector('label').textContent = 'Category / Source';
-            expenseKindGroup.classList.add('hidden');
-        }
-
-        const accountFromLabel = fromGroup.querySelector('label');
-        toGroup.classList.add('hidden');
-        fromGroup.classList.remove('hidden');
-        document.getElementById('account-from').required = true;
-        document.getElementById('account-to').required = false;
-
-        if (type === 'expense' || type === 'debt_payment') accountFromLabel.textContent = 'Paid From Account';
-        else if (type === 'income') accountFromLabel.textContent = 'Deposit To Account';
-        else if (type === 'savings') accountFromLabel.textContent = 'Withdraw From Account';
-        else if (type === 'transfer') {
-            accountFromLabel.textContent = 'Transfer From';
-            toGroup.classList.remove('hidden');
-            document.getElementById('account-to').required = true;
-        } else if (type === 'debt') {
-            fromGroup.classList.add('hidden');
-            document.getElementById('account-from').required = false;
+   STEP WIZARD — Record Transaction
+================================================ */
+    resetTxWizard() {
+        this._txBreadcrumb = [];
+        document.getElementById('tx-breadcrumb-card').style.display = 'none';
+        document.getElementById('tx-breadcrumb').innerHTML = '';
+        document.getElementById('tx-step-type').classList.remove('hidden');
+        document.getElementById('tx-step-2').classList.add('hidden');
+        document.getElementById('tx-step-3').classList.add('hidden');
+        const step4 = document.getElementById('tx-step-4');
+        if (step4) step4.classList.add('hidden');
+        document.getElementById('tx-step-form').classList.add('hidden');
+        document.getElementById('tx-budget-message').style.display = 'none';
+        // render balances (split debit/credit)
+        const grid = document.getElementById('account-balances-grid');
+        if (grid) {
+            const debit = this.debitAccounts();
+            const credit = this.creditAccounts();
+            let html = '<div class="balance-section-label">💵 Debit Accounts</div>';
+            html += Object.entries(debit).map(([k, a]) =>
+                `<div class="balance-item"><strong>${a.name}</strong><span>${fmtPeso(a.balance)}</span></div>`
+            ).join('');
+            if (Object.keys(credit).length > 0) {
+                html += '<div class="balance-section-label credit-label">💳 Credit (Owed)</div>';
+                html += Object.entries(credit).map(([k, a]) =>
+                    `<div class="balance-item credit-balance-item"><strong>${a.name}</strong><span>${fmtPeso(a.balance)}</span></div>`
+                ).join('');
+            }
+            grid.innerHTML = html;
         }
     }
 
-    populateAccountDropdowns() {
+    _updateBreadcrumb(crumbs) {
+        this._txBreadcrumb = crumbs;
+        const bc = document.getElementById('tx-breadcrumb');
+        const card = document.getElementById('tx-breadcrumb-card');
+        if (crumbs.length === 0) { card.style.display = 'none'; return; }
+        card.style.display = '';
+        bc.innerHTML = crumbs.map((c, i) => {
+            const arrow = i < crumbs.length - 1 ? '<span class="crumb-arrow"> › </span>' : '';
+            return `<span class="crumb-item" onclick="app.txGoBack(${i})">${c.label}</span>${arrow}`;
+        }).join('');
+    }
+
+    txGoBack(index) {
+        // Hide all steps
+        document.getElementById('tx-step-2').classList.add('hidden');
+        document.getElementById('tx-step-3').classList.add('hidden');
+        const s4 = document.getElementById('tx-step-4');
+        if (s4) s4.classList.add('hidden');
+        document.getElementById('tx-step-form').classList.add('hidden');
+
+        if (index === 0) {
+            // Go back to type selection
+            this.resetTxWizard();
+        } else {
+            // Replay steps up to the clicked index
+            const crumbs = this._txBreadcrumb.slice(0, index);
+            const type = crumbs[0].value; // income/expense/savings/transfer
+
+            // Re-trigger from the clicked breadcrumb's parent step
+            this._txBreadcrumb = crumbs.slice(0, index);
+            this._updateBreadcrumb(this._txBreadcrumb);
+
+            if (index === 1) {
+                // Clicked step 2 item → re-show step 2 (e.g. re-show Fixed/Variable)
+                this.txChooseType(type, true);
+            } else if (index === 2) {
+                // Clicked step 3 item → replay step 2 choice to re-show step 3
+                const step2Value = crumbs[1].value;
+                this._txBreadcrumb = crumbs.slice(0, 1);
+                this._updateBreadcrumb(this._txBreadcrumb);
+                this.txChooseStep2(type, step2Value);
+            } else if (index === 3) {
+                // Clicked step 4 item → replay up to step 3
+                const step2Value = crumbs[1].value;
+                const step3Value = crumbs[2].value;
+                this._txBreadcrumb = crumbs.slice(0, 2);
+                this._updateBreadcrumb(this._txBreadcrumb);
+                if (type === 'expense') {
+                    this.txChooseStep3('expense', step2Value, step3Value);
+                } else if (type === 'savings') {
+                    this.txSavingsGroup(step2Value, step3Value);
+                }
+            }
+        }
+    }
+
+    txChooseType(type, skipBreadcrumb) {
+        document.getElementById('transaction-type').value = type;
+        document.getElementById('tx-step-type').classList.add('hidden');
+        document.getElementById('tx-step-2').classList.add('hidden');
+        document.getElementById('tx-step-3').classList.add('hidden');
+        const s4 = document.getElementById('tx-step-4');
+        if (s4) s4.classList.add('hidden');
+        document.getElementById('tx-step-form').classList.add('hidden');
+
+        const typeLabels = { income: '💰 Income', expense: '💸 Expense', savings: '🐷 Savings', transfer: '🔄 Transfer' };
+        const crumbs = [{ label: typeLabels[type] || type, value: type }];
+        this._updateBreadcrumb(crumbs);
+
+        const step2 = document.getElementById('tx-step-2');
+        const step2Title = document.getElementById('tx-step-2-title');
+        const step2Btns = document.getElementById('tx-step-2-buttons');
+        step2.classList.remove('hidden');
+        step2Btns.innerHTML = '';
+
+        if (type === 'income') {
+            step2Title.textContent = 'Choose income source 💰';
+            const sources = sharedDB.getCategoryNames(this.userId, 'income');
+            sources.forEach(s => {
+                step2Btns.innerHTML += `<button class="step-choice-btn" onclick="app.txChooseStep2('income', '${s.replace(/'/g, "\\'")}')"> ${s}</button>`;
+            });
+        } else if (type === 'expense') {
+            step2Title.textContent = 'Fixed or Variable? 💸';
+            step2Btns.innerHTML = `
+            <button class="step-choice-btn" onclick="app.txChooseStep2('expense', 'Fixed')">📌 Fixed</button>
+            <button class="step-choice-btn" onclick="app.txChooseStep2('expense', 'Variable')">🔄 Variable</button>`;
+        } else if (type === 'savings') {
+            step2Title.textContent = 'Add or Withdraw? 🐷';
+            step2Btns.innerHTML = `
+            <button class="step-choice-btn" onclick="app.txChooseStep2('savings', 'add')">➕ Add Savings</button>
+            <button class="step-choice-btn" onclick="app.txChooseStep2('savings', 'withdraw')">➖ Withdraw Savings</button>`;
+        } else if (type === 'transfer') {
+            step2Title.textContent = 'Transfer from which account? 🔄';
+            const accounts = this.accounts();
+            Object.entries(accounts).forEach(([id, acc]) => {
+                step2Btns.innerHTML += `<button class="step-choice-btn" onclick="app.txTransferFrom('${id}')">${acc.name} (${fmtPeso(acc.balance)})</button>`;
+            });
+        }
+        lucide.createIcons();
+    }
+
+    // --- Fund Transfer flow ---
+    txTransferFrom(fromId) {
+        document.getElementById('tx-step-2').classList.add('hidden');
+        this._txTransferFromId = fromId;
         const accounts = this.accounts();
+        const fromName = accounts[fromId]?.name || fromId;
+        const crumbs = [...this._txBreadcrumb, { label: `From: ${fromName}`, value: fromId }];
+        this._updateBreadcrumb(crumbs);
+
+        const step3 = document.getElementById('tx-step-3');
+        const step3Title = document.getElementById('tx-step-3-title');
+        const step3Btns = document.getElementById('tx-step-3-buttons');
+        step3.classList.remove('hidden');
+        step3Btns.innerHTML = '';
+        step3Title.textContent = 'Transfer to which account? 🔄';
+        Object.entries(accounts).forEach(([id, acc]) => {
+            if (id !== fromId) {
+                step3Btns.innerHTML += `<button class="step-choice-btn" onclick="app.txTransferTo('${id}')">${acc.name} (${fmtPeso(acc.balance)})</button>`;
+            }
+        });
+    }
+
+    txTransferTo(toId) {
+        document.getElementById('tx-step-3').classList.add('hidden');
+        const accounts = this.accounts();
+        const toName = accounts[toId]?.name || toId;
+        const crumbs = [...this._txBreadcrumb, { label: `To: ${toName}`, value: toId }];
+        this._updateBreadcrumb(crumbs);
+        this._txTransferToId = toId;
+        this._showTxForm('transfer', 'Fund Transfer');
+    }
+
+    txChooseStep2(type, choice) {
+        document.getElementById('transaction-sub-type').value = choice;
+        document.getElementById('tx-step-2').classList.add('hidden');
+
+        const crumbs = [...this._txBreadcrumb, { label: choice, value: choice }];
+        this._updateBreadcrumb(crumbs);
+
+        if (type === 'income') {
+            // Income: chosen source → show form directly
+            document.getElementById('expense-kind').value = choice;
+            this._showTxForm('income', choice);
+        } else if (type === 'expense') {
+            // Expense: chose Fixed/Variable → show categories
+            const step3 = document.getElementById('tx-step-3');
+            const step3Title = document.getElementById('tx-step-3-title');
+            const step3Btns = document.getElementById('tx-step-3-buttons');
+            step3.classList.remove('hidden');
+            step3Btns.innerHTML = '';
+            step3Title.textContent = `Choose ${choice} expense category`;
+
+            // Get expense categories — filter by Fixed/Variable group
+            const allKinds = sharedDB.getCategories(this.userId, 'expense_kind');
+            const matchingKinds = allKinds.filter(k => k.group === choice).map(k => k.name);
+            const budgetCats = this.budgets().map(b => b.category);
+            const allCats = [...new Set([...matchingKinds, ...budgetCats.filter(bc => matchingKinds.includes(bc))])];
+            if (allCats.length === 0) {
+                // Fallback: show all categories if none match the group
+                const fallback = allKinds.map(k => k.name);
+                [...new Set([...fallback, ...budgetCats])].forEach(c => {
+                    step3Btns.innerHTML += `<button class="step-choice-btn" onclick="app.txChooseStep3('expense', '${choice}', '${c.replace(/'/g, "\\'")}')"> ${c}</button>`;
+                });
+            } else {
+                allCats.forEach(c => {
+                    step3Btns.innerHTML += `<button class="step-choice-btn" onclick="app.txChooseStep3('expense', '${choice}', '${c.replace(/'/g, "\\'")}')"> ${c}</button>`;
+                });
+            }
+        } else if (type === 'savings') {
+            // Savings: chose Add/Withdraw → show groups (Personal/Shared/Not for Me)
+            const step3 = document.getElementById('tx-step-3');
+            const step3Title = document.getElementById('tx-step-3-title');
+            const step3Btns = document.getElementById('tx-step-3-buttons');
+            step3.classList.remove('hidden');
+            step3Btns.innerHTML = '';
+            step3Title.textContent = 'What type of savings? 🐷';
+            step3Btns.innerHTML = `
+            <button class="step-choice-btn" onclick="app.txSavingsGroup('${choice}', 'Personal')">👤 Personal</button>
+            <button class="step-choice-btn" onclick="app.txSavingsGroup('${choice}', 'Shared')">👥 Shared</button>
+            <button class="step-choice-btn" onclick="app.txSavingsGroup('${choice}', 'Not for Me')">🎁 Not for Me</button>`;
+        }
+    }
+
+    // --- Savings group → category ---
+    txSavingsGroup(addOrWithdraw, group) {
+        document.getElementById('tx-step-3').classList.add('hidden');
+        const crumbs = [...this._txBreadcrumb, { label: group, value: group }];
+        this._updateBreadcrumb(crumbs);
+
+        const step4 = document.getElementById('tx-step-4');
+        const step4Title = document.getElementById('tx-step-4-title');
+        const step4Btns = document.getElementById('tx-step-4-buttons');
+        step4.classList.remove('hidden');
+        step4Btns.innerHTML = '';
+        step4Title.textContent = `Choose ${group} savings 🐷`;
+
+        const allSavings = sharedDB.getCategories(this.userId, 'savings');
+        const matchingSavings = allSavings.filter(k => k.group === group).map(k => k.name);
+        const cats = matchingSavings.length > 0 ? matchingSavings : allSavings.map(k => k.name);
+        cats.forEach(s => {
+            step4Btns.innerHTML += `<button class="step-choice-btn" onclick="app.txChooseSavingsCategory('${addOrWithdraw}', '${s.replace(/'/g, "\\'")}')"> ${s}</button>`;
+        });
+    }
+
+    txChooseSavingsCategory(addOrWithdraw, category) {
+        const step4 = document.getElementById('tx-step-4');
+        if (step4) step4.classList.add('hidden');
+        document.getElementById('expense-kind').value = category;
+        const crumbs = [...this._txBreadcrumb, { label: category, value: category }];
+        this._updateBreadcrumb(crumbs);
+        this._showTxForm(addOrWithdraw === 'add' ? 'savings' : 'savings_withdraw', category);
+    }
+
+    txChooseStep3(type, subType, category) {
+        document.getElementById('tx-step-3').classList.add('hidden');
+        document.getElementById('expense-kind').value = category;
+
+        const crumbs = [...this._txBreadcrumb, { label: category, value: category }];
+        this._updateBreadcrumb(crumbs);
+
+        if (type === 'expense') {
+            // Ask Cash or Credit on step-4
+            const step4 = document.getElementById('tx-step-4');
+            const step4Title = document.getElementById('tx-step-4-title');
+            const step4Btns = document.getElementById('tx-step-4-buttons');
+            step4.classList.remove('hidden');
+            step4Btns.innerHTML = `
+            <button class="step-choice-btn" onclick="app.txChoosePayment('${subType}', '${category.replace(/'/g, "\\'")}'` + `, 'cash')">💵 Paid in Cash</button>
+            <button class="step-choice-btn" onclick="app.txChoosePayment('${subType}', '${category.replace(/'/g, "\\'")}'` + `, 'credit')">💳 Paid via Credit</button>`;
+            step4Title.textContent = 'How was it paid? 💕';
+        }
+    }
+
+    txChoosePayment(subType, category, paymentMethod) {
+        document.getElementById('tx-payment-method').value = paymentMethod;
+        const step4 = document.getElementById('tx-step-4');
+        if (step4) step4.classList.add('hidden');
+
+        const crumbs = [...this._txBreadcrumb, { label: paymentMethod === 'cash' ? '💵 Cash' : '💳 Credit', value: paymentMethod }];
+        this._updateBreadcrumb(crumbs);
+
+        this._showTxForm('expense', category, subType, paymentMethod);
+    }
+
+    _showTxForm(type, category, subType, paymentMethod) {
+        // Hide any remaining step elements
+        const s4 = document.getElementById('tx-step-4');
+        if (s4) s4.classList.add('hidden');
+        const form = document.getElementById('tx-step-form');
+        form.classList.remove('hidden');
+        document.getElementById('transaction-date').valueAsDate = new Date();
+
+        const amountInput = document.getElementById('transaction-amount');
+        const amountLabel = document.getElementById('tx-amount-label');
+        const accountLabel = document.getElementById('tx-account-label');
+        const fromGroup = document.getElementById('group-account-from');
+        const toGroup = document.getElementById('group-account-to');
+        const creditDueGroup = document.getElementById('group-credit-due');
+        const budgetMsg = document.getElementById('tx-budget-message');
+        budgetMsg.style.display = 'none';
+
+        fromGroup.classList.remove('hidden');
+        toGroup.classList.add('hidden');
+        creditDueGroup.classList.add('hidden');
+        amountInput.value = '';
+        amountInput.placeholder = '0.00';
+
+        if (type === 'income') {
+            document.getElementById('transaction-type').value = 'income';
+            accountLabel.textContent = 'Debit Account (added to)';
+            amountLabel.textContent = 'Amount';
+            this.populateAccountDropdowns('debit');
+        } else if (type === 'expense') {
+            document.getElementById('transaction-type').value = 'expense';
+            document.getElementById('transaction-sub-type').value = subType;
+
+            if (paymentMethod === 'credit') {
+                accountLabel.textContent = '💳 Credit Account';
+                creditDueGroup.classList.remove('hidden');
+                this.populateAccountDropdowns('credit');
+            } else {
+                accountLabel.textContent = 'Debit Account (deducted from)';
+                this.populateAccountDropdowns('debit');
+            }
+
+            // Pre-fill amount for Fixed expenses
+            if (subType === 'Fixed') {
+                const budgets = this.budgets();
+                const budgetItem = budgets.find(b => b.category.toLowerCase() === category.toLowerCase());
+                if (budgetItem) {
+                    amountInput.value = budgetItem.amount.toFixed(2);
+                    amountLabel.textContent = `Amount (Budget: ${fmtPeso(budgetItem.amount)})`;
+                }
+            } else {
+                amountLabel.textContent = 'Amount';
+            }
+
+            // Show budget status message
+            const budgets = this.budgets();
+            const budgetItem = budgets.find(b => b.category.toLowerCase() === category.toLowerCase());
+            if (budgetItem) {
+                const now = new Date();
+                const allTx = this.transactions();
+                let totalSpent = 0;
+                allTx.forEach(t => {
+                    if (t.type === 'expense' && t.category && t.category.toLowerCase() === category.toLowerCase()
+                        && t.month === now.getMonth() && t.year === now.getFullYear()) {
+                        totalSpent += t.amount;
+                    }
+                });
+                const pct = (totalSpent / budgetItem.amount) * 100;
+                if (pct > 100) {
+                    budgetMsg.textContent = `⚠️ Beh, over budget na to! ${Math.round(pct)}% na ng ${fmtPeso(budgetItem.amount)} budget. Higpit na sa gastos ha~`;
+                    budgetMsg.style.display = '';
+                } else if (pct > 65) {
+                    budgetMsg.textContent = `💸 ${Math.round(pct)}% na ng budget for "${category}". ${fmtPeso(budgetItem.amount - totalSpent)} na lang ang natitira babe~`;
+                    budgetMsg.style.display = '';
+                }
+            }
+        } else if (type === 'savings') {
+            document.getElementById('transaction-type').value = 'savings';
+            accountLabel.textContent = 'Debit Account (deducted from)';
+            amountLabel.textContent = 'Amount to Save';
+            this.populateAccountDropdowns('debit');
+        } else if (type === 'savings_withdraw') {
+            document.getElementById('transaction-type').value = 'savings_withdraw';
+            accountLabel.textContent = 'Debit Account (added to)';
+            amountLabel.textContent = 'Amount to Withdraw';
+            this.populateAccountDropdowns('debit');
+        } else if (type === 'transfer') {
+            document.getElementById('transaction-type').value = 'transfer';
+            // Transfer uses pre-selected accounts, hide the dropdowns
+            fromGroup.classList.add('hidden');
+            toGroup.classList.add('hidden');
+            amountLabel.textContent = 'Transfer Amount';
+            const accounts = this.accounts();
+            const fromName = accounts[this._txTransferFromId]?.name || '';
+            const toName = accounts[this._txTransferToId]?.name || '';
+            budgetMsg.textContent = `\ud83d\udd04 ${fromName} \u2192 ${toName}`;
+            budgetMsg.style.display = '';
+        }
+
+        lucide.createIcons();
+    }
+
+    populateAccountDropdowns(filterType) {
+        // filterType: 'debit' (cash/income/savings), 'credit' (credit expenses), 'all' (transfers)
+        const filter = filterType || 'all';
+        let accounts;
+        if (filter === 'debit') {
+            accounts = this.debitAccounts();
+        } else if (filter === 'credit') {
+            accounts = this.creditAccounts();
+        } else {
+            accounts = this.accounts();
+        }
         ['account-from', 'account-to'].forEach(id => {
             const el = document.getElementById(id);
             if (!el) return;
@@ -851,14 +1309,14 @@ class BudgetApp {
             Object.entries(accounts).forEach(([key, acc]) => {
                 const opt = document.createElement('option');
                 opt.value = key;
-                opt.textContent = `${acc.name} (₱${acc.balance.toFixed(2)})`;
+                opt.textContent = `${acc.name} (${fmtPeso(acc.balance)})`;
                 el.appendChild(opt);
             });
         });
     }
 
     /* ================================================
-       RECORD TRANSACTION
+       RECORD TRANSACTION (with budget warnings)
     ================================================ */
     async handleRecordTransaction(e) {
         e.preventDefault();
@@ -872,66 +1330,252 @@ class BudgetApp {
         const date = new Date(dateStr);
         const accounts = this.accounts();
 
+        // === PRE-TRANSACTION WARNINGS ===
+
+        // 1) Account balance check (for expense/debt_payment/savings/transfer)
+        // Skip balance check for credit expenses (they increase debt, not deduct)
+        const payMethod = document.getElementById('tx-payment-method').value;
+        const effectiveFromId = type === 'transfer' ? this._txTransferFromId : fromAccId;
+        const isCreditExpense = type === 'expense' && payMethod === 'credit';
+        if (!isCreditExpense && ['expense', 'debt_payment', 'savings', 'transfer'].includes(type) && effectiveFromId && accounts[effectiveFromId]) {
+            if (amount > accounts[effectiveFromId].balance) {
+                const ok = await CuteModal.confirm(
+                    'Kulang ang Balance! 😱',
+                    `Babe, ${fmtPeso(amount)} ang gusto mong i-record pero ${fmtPeso(accounts[effectiveFromId].balance)} lang ang balance ng ${accounts[effectiveFromId].name}!\n\nMay fund transfer ka bang ginawa na hindi pa naka-record? Don\'t forget to record that too! 📝\n\nItuloy pa rin?`
+                );
+                if (!ok) return;
+            }
+        }
+
+        // 2) Budget check for expenses
+        let budgetPercent = null;
+        if (type === 'expense') {
+            const category = document.getElementById('expense-kind').value;
+            const budgets = this.budgets();
+            const budgetItem = budgets.find(b => b.category.toLowerCase() === category.toLowerCase());
+            if (budgetItem) {
+                const currentMonth = date.getMonth();
+                const currentYear = date.getFullYear();
+                const allTx = this.transactions();
+                let totalSpent = 0;
+                allTx.forEach(t => {
+                    if (t.type === 'expense' && t.category && t.category.toLowerCase() === category.toLowerCase()
+                        && t.month === currentMonth && t.year === currentYear) {
+                        totalSpent += t.amount;
+                    }
+                });
+                budgetPercent = ((totalSpent + amount) / budgetItem.amount) * 100;
+
+                // Show warning modals based on budget %
+                if (budgetPercent > 100) {
+                    const tipid = await CuteModal.confirm(
+                        'Over Budget Na! Tipid babe~ 😭',
+                        `Beh, above the budget na for "${category}"! 💸 ${Math.round(budgetPercent)}% na ng ${fmtPeso(budgetItem.amount)} budget!\n\nMaging higpit na sa gastos ha~! Ituloy pa rin ang gastos?`
+                    );
+                    if (!tipid) {
+                        const sure = await CuteModal.confirm(
+                            'Are you sure you need it? 🤔',
+                            `Do you really need this purchase babe?`
+                        );
+                        if (sure) {
+                            // Yes, bawi next month
+                            await CuteModal.alert('Okay babe 💖', 'Sige, bawi na lang next month ha~ Wag na ulitin! 🌸');
+                        } else {
+                            return; // Do not proceed
+                        }
+                    }
+                } else if (budgetPercent > 85) {
+                    const ok = await CuteModal.confirm(
+                        'Bestie, Almost Over Budget! 🚨',
+                        `Konting tiis na lang babe! ${Math.round(budgetPercent)}% na ng budget mo for "${category}"! (${fmtPeso(totalSpent + amount)} / ${fmtPeso(budgetItem.amount)})\n\nSure ka pa?`
+                    );
+                    if (!ok) return;
+                } else if (budgetPercent > 65) {
+                    await CuteModal.alert(
+                        'Budget Alert 💸',
+                        `Beh, malapit na maubos budget mo for "${category}"! ${Math.round(budgetPercent)}% na. Chill lang sa gastos ha~ 🌷`
+                    );
+                }
+            }
+        }
+
+        // === SAVE TRANSACTION ===
+        const creditDue = document.getElementById('credit-due-date').value;
         const tx = {
             type,
-            category: type === 'expense' ? document.getElementById('expense-kind').value : subType,
+            subType: type === 'expense' ? subType : undefined,
+            category: document.getElementById('expense-kind').value || subType,
             amount,
             date: date.toISOString(),
             note: (type === 'expense' ? `[${subType}] ` : '') + (note || ''),
             month: date.getMonth(),
-            year: date.getFullYear()
+            year: date.getFullYear(),
+            paymentMethod: payMethod || undefined,
+            creditDueDate: (payMethod === 'credit' && creditDue) ? creditDue : undefined
         };
 
-        if (type === 'expense' || type === 'debt_payment' || type === 'savings') {
+        if (type === 'expense' && payMethod === 'credit') {
+            // Credit expense: INCREASE credit account balance (debt goes up)
+            sharedDB.updateAccountBalance(this.userId, fromAccId, accounts[fromAccId].balance + amount);
+            tx.accountId = fromAccId;
+        } else if (type === 'expense' || type === 'debt_payment' || type === 'savings') {
             sharedDB.updateAccountBalance(this.userId, fromAccId, accounts[fromAccId].balance - amount);
             tx.accountId = fromAccId;
-        } else if (type === 'income') {
+        } else if (type === 'income' || type === 'savings_withdraw') {
             sharedDB.updateAccountBalance(this.userId, fromAccId, accounts[fromAccId].balance + amount);
             tx.accountId = fromAccId;
         } else if (type === 'transfer') {
-            sharedDB.updateAccountBalance(this.userId, fromAccId, accounts[fromAccId].balance - amount);
-            sharedDB.updateAccountBalance(this.userId, toAccId, accounts[toAccId].balance + amount);
-            tx.fromId = fromAccId;
-            tx.toId = toAccId;
+            const tFromId = this._txTransferFromId;
+            const tToId = this._txTransferToId;
+            sharedDB.updateAccountBalance(this.userId, tFromId, accounts[tFromId].balance - amount);
+            sharedDB.updateAccountBalance(this.userId, tToId, accounts[tToId].balance + amount);
+            tx.fromId = tFromId;
+            tx.toId = tToId;
+            tx.category = 'Fund Transfer';
         }
 
         sharedDB.addTransaction(this.userId, tx);
         await this.save();
 
-        // Calculate budget status for kikay phrase
-        let budgetPercent = null;
-        if (type === 'expense') {
-            const category = tx.category;
-            const budgets = this.budgets();
-            const budgetItem = budgets.find(b => b.category.toLowerCase() === category.toLowerCase());
-            if (budgetItem) {
-                const now = new Date();
-                const currentMonth = now.getMonth();
-                const currentYear = now.getFullYear();
-                const allTx = this.transactions();
-                let totalSpent = 0;
-                allTx.forEach(t => {
-                    if (t.type === 'expense' && t.category.toLowerCase() === category.toLowerCase()
-                        && t.month === currentMonth && t.year === currentYear) {
-                        totalSpent += t.amount;
-                    }
-                });
-                budgetPercent = (totalSpent / budgetItem.amount) * 100;
-            }
-        }
         const kikayMsg = getKikayPhrase(type, amount, budgetPercent);
-
         e.target.reset();
         document.getElementById('transaction-date').valueAsDate = new Date();
-        this.updateTransactionFormContext();
+        this.resetTxWizard();
         this.populateAccountDropdowns();
         this.showToast(kikayMsg);
         this.navigateTo('main-menu');
     }
 
     /* ================================================
-       BUDGET CRUD
+       CREDIT DUE DATE NOTIFICATIONS
     ================================================ */
+    async checkCreditDues() {
+        const allTx = this.transactions();
+        const now = new Date();
+        const oneWeek = 7 * 24 * 60 * 60 * 1000;
+        const upcoming = [];
+
+        allTx.forEach(tx => {
+            if (tx.creditDueDate) {
+                const due = new Date(tx.creditDueDate);
+                const diff = due.getTime() - now.getTime();
+                if (diff > 0 && diff <= oneWeek) {
+                    const days = Math.ceil(diff / (24 * 60 * 60 * 1000));
+                    upcoming.push({ category: tx.category || 'Credit', amount: tx.amount, days, dueDate: tx.creditDueDate });
+                }
+            }
+        });
+
+        if (upcoming.length > 0) {
+            let msg = 'Hey babe! You have credit payments due soon:\n\n';
+            upcoming.forEach(u => {
+                msg += `💳 ${u.category} — ${fmtPeso(u.amount)} (${u.days} day${u.days > 1 ? 's' : ''} left, due ${u.dueDate})\n`;
+            });
+            msg += '\nDon\'t forget to pay ha~ 💖';
+            await CuteModal.alert('Credit Due Soon! 💳', msg);
+        }
+    }
+
+    /* ================================================
+       BUDGET CRUD — Step Wizard
+    ================================================ */
+    resetBudgetWizard() {
+        document.getElementById('budget-step-type').classList.remove('hidden');
+        document.getElementById('budget-step-group').classList.add('hidden');
+        document.getElementById('budget-step-category').classList.add('hidden');
+        document.getElementById('budget-step-form').classList.add('hidden');
+    }
+
+    budgetChooseType(type) {
+        document.getElementById('budget-type').value = type;
+        document.getElementById('budget-step-type').classList.add('hidden');
+        document.getElementById('budget-step-group').classList.add('hidden');
+        document.getElementById('budget-step-category').classList.add('hidden');
+        document.getElementById('budget-step-form').classList.add('hidden');
+
+        if (type === 'income') {
+            // Income: show income categories directly
+            const cats = sharedDB.getCategoryNames(this.userId, 'income');
+            this._showBudgetCategoryPicker('Choose income source 💰', cats, 'Expected Income');
+        } else if (type === 'expense') {
+            // Expense: show Fixed / Variable first
+            const groupEl = document.getElementById('budget-step-group');
+            const groupTitle = document.getElementById('budget-step-group-title');
+            const groupBtns = document.getElementById('budget-step-group-buttons');
+            groupEl.classList.remove('hidden');
+            groupTitle.textContent = 'Fixed or Variable? 💸';
+            groupBtns.innerHTML = `
+            <button class="step-choice-btn" onclick="app.budgetChooseGroup('expense', 'Fixed')">📌 Fixed</button>
+            <button class="step-choice-btn" onclick="app.budgetChooseGroup('expense', 'Variable')">🔄 Variable</button>`;
+        } else if (type === 'savings') {
+            // Savings: show Personal / Shared / Not for Me
+            const groupEl = document.getElementById('budget-step-group');
+            const groupTitle = document.getElementById('budget-step-group-title');
+            const groupBtns = document.getElementById('budget-step-group-buttons');
+            groupEl.classList.remove('hidden');
+            groupTitle.textContent = 'What type of savings? 🐷';
+            groupBtns.innerHTML = `
+            <button class="step-choice-btn" onclick="app.budgetChooseGroup('savings', 'Personal')">👤 Personal</button>
+            <button class="step-choice-btn" onclick="app.budgetChooseGroup('savings', 'Shared')">👥 Shared</button>
+            <button class="step-choice-btn" onclick="app.budgetChooseGroup('savings', 'Not for Me')">🎁 Not for Me</button>`;
+        }
+    }
+
+    budgetChooseGroup(type, group) {
+        document.getElementById('budget-step-group').classList.add('hidden');
+
+        if (type === 'expense') {
+            const allKinds = sharedDB.getCategories(this.userId, 'expense_kind');
+            const cats = allKinds.filter(k => k.group === group).map(k => k.name);
+            this._showBudgetCategoryPicker(`Choose ${group} expense 💸`, cats.length > 0 ? cats : allKinds.map(k => k.name), 'Expected Expense');
+        } else if (type === 'savings') {
+            const allSavings = sharedDB.getCategories(this.userId, 'savings');
+            const cats = allSavings.filter(k => k.group === group).map(k => k.name);
+            this._showBudgetCategoryPicker(`Choose ${group} savings 🐷`, cats.length > 0 ? cats : allSavings.map(k => k.name), 'Expected Savings');
+        }
+    }
+
+    _showBudgetCategoryPicker(title, categories, amountLabel) {
+        const catEl = document.getElementById('budget-step-category');
+        const catTitle = document.getElementById('budget-step-category-title');
+        const catBtns = document.getElementById('budget-step-category-buttons');
+        catEl.classList.remove('hidden');
+        catTitle.textContent = title;
+        catBtns.innerHTML = '';
+        this._budgetAmountLabel = amountLabel;
+
+        categories.forEach(cat => {
+            const safe = cat.replace(/'/g, "\\'");
+            // Check if budget already exists and show amount
+            const budget = this.budgets().find(b => b.category.toLowerCase() === cat.toLowerCase());
+            const label = budget ? `${cat} (${fmtPeso(budget.amount)})` : cat;
+            catBtns.innerHTML += `<button class="step-choice-btn" onclick="app.budgetSelectCategory('${safe}')">${label}</button>`;
+        });
+    }
+
+    budgetSelectCategory(category) {
+        document.getElementById('budget-step-category').classList.add('hidden');
+        document.getElementById('budget-category').value = category;
+
+        // Show amount form
+        const formEl = document.getElementById('budget-step-form');
+        formEl.classList.remove('hidden');
+
+        const label = document.getElementById('budget-selected-label');
+        const type = document.getElementById('budget-type').value;
+        const emoji = type === 'income' ? '💰' : type === 'expense' ? '💸' : '🐷';
+        label.textContent = `${emoji} ${category}`;
+
+        const amountLabel = document.getElementById('budget-amount-label');
+        amountLabel.textContent = `${this._budgetAmountLabel || 'Monthly Amount'} (₱)`;
+
+        // Pre-fill existing budget amount
+        const budget = this.budgets().find(b => b.category.toLowerCase() === category.toLowerCase());
+        const amountInput = document.getElementById('budget-amount');
+        amountInput.value = budget ? budget.amount.toFixed(2) : '';
+        amountInput.focus();
+    }
+
     async handleEditBudget(e) {
         e.preventDefault();
         const category = document.getElementById('budget-category').value.trim();
@@ -939,7 +1583,7 @@ class BudgetApp {
         if (!category || amount <= 0) return;
         sharedDB.upsertBudget(this.userId, category, amount);
         await this.save();
-        e.target.reset();
+        this.resetBudgetWizard();
         this.renderBudgets();
         this.showToast('Budget updated! 🌸');
     }
@@ -955,9 +1599,15 @@ class BudgetApp {
     editBudget(category) {
         const budget = this.budgets().find(b => b.category === category);
         if (!budget) return;
+        // Navigate to edit budget and directly show the amount form
+        this.navigateTo('view-edit-budget');
+        document.getElementById('budget-step-type').classList.add('hidden');
         document.getElementById('budget-category').value = budget.category;
         document.getElementById('budget-amount').value = budget.amount;
-        this.navigateTo('view-edit-budget');
+        document.getElementById('budget-selected-label').textContent = `✏️ ${budget.category}`;
+        document.getElementById('budget-amount-label').textContent = 'Monthly Amount (₱)';
+        document.getElementById('budget-step-form').classList.remove('hidden');
+        document.getElementById('budget-amount').focus();
     }
 
     /* ================================================
@@ -967,8 +1617,10 @@ class BudgetApp {
         const container = document.getElementById('balance-inputs-container');
         if (!container) return;
         container.innerHTML = '';
-        const accounts = this.accounts();
-        Object.entries(accounts).forEach(([key, acc]) => {
+        const debit = this.debitAccounts();
+        const credit = this.creditAccounts();
+        container.innerHTML += '<h4 style="color: var(--melody-pink-main); margin-bottom: 0.5rem;">💵 Debit Accounts</h4>';
+        Object.entries(debit).forEach(([key, acc]) => {
             container.innerHTML += `
                 <div class="form-group">
                     <label for="bal-${key}">${acc.name}</label>
@@ -976,6 +1628,17 @@ class BudgetApp {
                 </div>
             `;
         });
+        if (Object.keys(credit).length > 0) {
+            container.innerHTML += '<h4 style="color: #e91e63; margin: 1rem 0 0.5rem;">💳 Credit Accounts (Amount Owed)</h4>';
+            Object.entries(credit).forEach(([key, acc]) => {
+                container.innerHTML += `
+                    <div class="form-group">
+                        <label for="bal-${key}">${acc.name} (owed)</label>
+                        <input type="number" id="bal-${key}" step="0.01" min="0" placeholder="0.00" value="${acc.balance.toFixed(2)}">
+                    </div>
+                `;
+            });
+        }
     }
 
     async handleSetBalances(e) {
@@ -998,14 +1661,15 @@ class BudgetApp {
         const container = document.getElementById('account-manager-list');
         if (!container) return;
         container.innerHTML = '';
-        const accounts = this.accounts();
-        Object.entries(accounts).forEach(([key, acc]) => {
-            const safeName = acc.name.replace(/'/g, "\\'");
+        const debitAccounts = this.debitAccounts();
+        container.innerHTML += '<h4 style="color: var(--melody-pink-main); margin-bottom: 0.5rem;">💵 Debit Accounts</h4>';
+        Object.entries(debitAccounts).forEach(([key, acc]) => {
+            const safeName = acc.name.replace(/'/g, "\\\\'");
             container.innerHTML += `
                 <li class="item-row">
                     <div class="item-details">
                         <strong>${acc.name}</strong>
-                        <span>₱${acc.balance.toFixed(2)}</span>
+                        <span>${fmtPeso(acc.balance)}</span>
                     </div>
                     <div class="item-actions">
                         <button class="item-action edit-action" onclick="app.promptEditAccount('${key}', '${safeName}')">
@@ -1018,22 +1682,58 @@ class BudgetApp {
                 </li>
             `;
         });
+        container.innerHTML += `
+            <form class="add-cat-row" onsubmit="app.handleAddAccount(event, 'money'); return false;" style="margin-top: 0.5rem; margin-bottom: 1.5rem;">
+                <input type="text" id="new-debit-name" placeholder="New debit account..." class="inline-input" required>
+                <input type="number" id="new-debit-balance" placeholder="Balance" step="0.01" min="0" class="inline-input" style="max-width: 120px;">
+                <button type="submit" class="add-btn"><i data-lucide="plus"></i></button>
+            </form>
+        `;
+        const creditAccounts = this.creditAccounts();
+        container.innerHTML += '<h4 style="color: #e91e63; margin: 0.5rem 0;">💳 Credit Accounts</h4>';
+        Object.entries(creditAccounts).forEach(([key, acc]) => {
+            const safeName = acc.name.replace(/'/g, "\\\\'");
+            container.innerHTML += `
+                <li class="item-row credit-account-row">
+                    <div class="item-details">
+                        <strong>${acc.name}</strong>
+                        <span style="color: #e91e63;">${fmtPeso(acc.balance)} owed</span>
+                    </div>
+                    <div class="item-actions">
+                        <button class="item-action edit-action" onclick="app.promptEditAccount('${key}', '${safeName}')">
+                            <i data-lucide="pencil"></i>
+                        </button>
+                        <button class="item-action" onclick="app.deleteAccount('${key}')">
+                            <i data-lucide="trash-2"></i>
+                        </button>
+                    </div>
+                </li>
+            `;
+        });
+        container.innerHTML += `
+            <form class="add-cat-row" onsubmit="app.handleAddAccount(event, 'credit'); return false;" style="margin-top: 0.5rem;">
+                <input type="text" id="new-credit-name" placeholder="New credit account..." class="inline-input" required>
+                <input type="number" id="new-credit-balance" placeholder="Owed" step="0.01" min="0" class="inline-input" style="max-width: 120px;">
+                <button type="submit" class="add-btn"><i data-lucide="plus"></i></button>
+            </form>
+        `;
         lucide.createIcons();
     }
 
-    async handleAddAccount(e) {
+    async handleAddAccount(e, accountType) {
         e.preventDefault();
-        const nameInput = document.getElementById('new-account-name');
-        const balInput = document.getElementById('new-account-balance');
+        const isCredit = accountType === 'credit';
+        const nameInput = document.getElementById(isCredit ? 'new-credit-name' : 'new-debit-name');
+        const balInput = document.getElementById(isCredit ? 'new-credit-balance' : 'new-debit-balance');
         const name = nameInput.value.trim();
         const balance = parseFloat(balInput.value) || 0;
         if (!name) return;
-        const key = 'acc_' + Date.now();
-        sharedDB.addAccount(this.userId, key, name, balance);
+        const key = (isCredit ? 'cc_' : 'acc_') + Date.now();
+        sharedDB.addAccount(this.userId, key, name, balance, accountType);
         await this.save();
         nameInput.value = ''; balInput.value = '';
         this.renderAccountManager();
-        this.showToast('Account added! 🏦');
+        this.showToast(isCredit ? 'Credit account added! 💳' : 'Account added! 🏦');
     }
 
     async promptEditAccount(key, currentName) {
@@ -1062,46 +1762,230 @@ class BudgetApp {
     }
 
     /* ================================================
-       CATEGORY MANAGEMENT
+       CREDIT PAYMENT VIEW
     ================================================ */
-    renderCategoryManager() {
-        const container = document.getElementById('category-manager-container');
+    renderCreditPaymentView() {
+        const container = document.getElementById('credit-payment-list');
         if (!container) return;
         container.innerHTML = '';
-        const editableTypes = ['expense', 'expense_kind', 'income', 'savings', 'debt', 'debt_payment'];
-        editableTypes.forEach(type => {
-            const label = CATEGORY_LABELS[type] || type;
-            const items = sharedDB.getCategories(this.userId, type);
-            let itemsHtml = '';
-            items.forEach(cat => {
-                const safeCat = cat.replace(/'/g, "\\'");
-                itemsHtml += `
-                    <li class="item-row compact-row">
-                        <span>${cat}</span>
-                        <div class="item-actions">
-                            <button class="item-action edit-action" onclick="app.promptEditCategory('${type}', '${safeCat}')">
-                                <i data-lucide="pencil"></i>
-                            </button>
-                            <button class="item-action" onclick="app.deleteCategory('${type}', '${safeCat}')">
-                                <i data-lucide="trash-2"></i>
-                            </button>
-                        </div>
-                    </li>
-                `;
-            });
+        const creditAccs = this.creditAccounts();
+        if (Object.keys(creditAccs).length === 0) {
+            container.innerHTML = '<p style="text-align:center; color: var(--text-light);">No credit accounts yet! Add one in Settings 🌸</p>';
+            return;
+        }
+        Object.entries(creditAccs).forEach(([id, acc]) => {
+            const hasBalance = acc.balance > 0;
             container.innerHTML += `
-                <div class="card category-card">
-                    <h3>${label}</h3>
-                    <ul class="item-list">${itemsHtml}</ul>
-                    <div class="add-cat-row">
-                        <input type="text" id="add-cat-${type}" placeholder="New category name..." class="inline-input">
-                        <button class="add-btn" onclick="app.addCategory('${type}')">
-                            <i data-lucide="plus"></i>
-                        </button>
+                <div class="credit-payment-card ${hasBalance ? '' : 'credit-clear'}">
+                    <div class="credit-payment-info">
+                        <h4>💳 ${acc.name}</h4>
+                        <p class="credit-owed">${hasBalance ? `Owed: ${fmtPeso(acc.balance)}` : '✅ No balance! Clear ka na babe~ 🎀'}</p>
                     </div>
+                    ${hasBalance ? `
+                        <div class="credit-payment-actions">
+                            <button class="step-choice-btn" onclick="app.creditPayPartly('${id}')">💵 Pay Partly</button>
+                            <button class="step-choice-btn" onclick="app.creditPayFull('${id}')">💖 Pay Full</button>
+                        </div>
+                    ` : ''}
                 </div>
             `;
         });
+        document.getElementById('credit-payment-form-card').classList.add('hidden');
+    }
+
+    creditPayPartly(creditId) {
+        this._creditPayId = creditId;
+        const creditAccs = this.creditAccounts();
+        const acc = creditAccs[creditId];
+        const formCard = document.getElementById('credit-payment-form-card');
+        formCard.classList.remove('hidden');
+        document.getElementById('credit-pay-label').textContent = `Paying: ${acc.name} (${fmtPeso(acc.balance)} owed)`;
+        document.getElementById('credit-pay-amount').value = '';
+        document.getElementById('credit-pay-amount').max = acc.balance;
+        document.getElementById('credit-pay-amount').focus();
+        const debitAccs = this.debitAccounts();
+        const sel = document.getElementById('credit-pay-from');
+        sel.innerHTML = '';
+        Object.entries(debitAccs).forEach(([key, a]) => {
+            sel.innerHTML += `<option value="${key}">${a.name} (${fmtPeso(a.balance)})</option>`;
+        });
+    }
+
+    creditPayFull(creditId) {
+        this._creditPayId = creditId;
+        const creditAccs = this.creditAccounts();
+        const acc = creditAccs[creditId];
+        const formCard = document.getElementById('credit-payment-form-card');
+        formCard.classList.remove('hidden');
+        document.getElementById('credit-pay-label').textContent = `Full payment: ${acc.name} — ${fmtPeso(acc.balance)}`;
+        document.getElementById('credit-pay-amount').value = acc.balance.toFixed(2);
+        const debitAccs = this.debitAccounts();
+        const sel = document.getElementById('credit-pay-from');
+        sel.innerHTML = '';
+        Object.entries(debitAccs).forEach(([key, a]) => {
+            sel.innerHTML += `<option value="${key}">${a.name} (${fmtPeso(a.balance)})</option>`;
+        });
+    }
+
+    async handleCreditPayment(e) {
+        e.preventDefault();
+        const creditId = this._creditPayId;
+        const amount = parseFloat(document.getElementById('credit-pay-amount').value);
+        const fromId = document.getElementById('credit-pay-from').value;
+        const allAccs = this.accounts();
+        if (!creditId || !amount || amount <= 0 || !fromId) return;
+        const creditAcc = allAccs[creditId];
+        const debitAcc = allAccs[fromId];
+        if (amount > debitAcc.balance) {
+            const ok = await CuteModal.confirm(
+                'Kulang ang Balance! 😱',
+                `Babe, ${fmtPeso(amount)} ang gusto mong bayaran pero ${fmtPeso(debitAcc.balance)} lang ang ${debitAcc.name}! Ituloy pa rin?`
+            );
+            if (!ok) return;
+        }
+        sharedDB.updateAccountBalance(this.userId, fromId, debitAcc.balance - amount);
+        const newCreditBal = Math.max(0, creditAcc.balance - amount);
+        sharedDB.updateAccountBalance(this.userId, creditId, newCreditBal);
+        const now = new Date();
+        const tx = {
+            type: 'credit_payment',
+            category: `Credit Payment: ${creditAcc.name}`,
+            amount,
+            date: now.toISOString(),
+            note: `Paid ${fmtPeso(amount)} to ${creditAcc.name} from ${debitAcc.name}`,
+            month: now.getMonth(),
+            year: now.getFullYear(),
+            fromId: fromId,
+            toId: creditId,
+            paymentMethod: 'credit_payment'
+        };
+        sharedDB.addTransaction(this.userId, tx);
+        await this.save();
+        const kikayMsg = getKikayPhrase('credit_payment', amount, null);
+        this.showToast(kikayMsg);
+        this.renderCreditPaymentView();
+    }
+
+    /* ================================================
+   SETTINGS — Tab Switching & Transaction Account Management
+================================================ */
+    switchSettingsTab(tab) {
+        document.getElementById('settings-money').classList.toggle('hidden', tab !== 'money');
+        document.getElementById('settings-transaction').classList.toggle('hidden', tab !== 'transaction');
+        document.getElementById('stab-money').classList.toggle('active', tab === 'money');
+        document.getElementById('stab-transaction').classList.toggle('active', tab === 'transaction');
+        if (tab === 'money') this.renderAccountManager();
+        if (tab === 'transaction') this.switchTxAccountTab('income');
+    }
+
+    switchTxAccountTab(tab) {
+        ['income', 'expense', 'savings'].forEach(t => {
+            const el = document.getElementById('txatab-' + t);
+            if (el) el.classList.toggle('active', t === tab);
+        });
+        this._currentTxAccountTab = tab;
+        this.renderTxAccountContent(tab);
+    }
+
+    renderTxAccountContent(tab) {
+        const container = document.getElementById('tx-account-content');
+        if (!container) return;
+        container.innerHTML = '';
+
+        if (tab === 'income') {
+            const items = sharedDB.getCategoryNames(this.userId, 'income');
+            let html = '<div class="card"><h3>💰 Income Sources</h3><ul class="item-list">';
+            items.forEach(cat => {
+                const safe = cat.replace(/'/g, "\\'");
+                html += `<li class="item-row compact-row"><span>${cat}</span><div class="item-actions">
+                <button class="item-action edit-action" onclick="app.promptEditCategory('income','${safe}')"><i data-lucide="pencil"></i></button>
+                <button class="item-action" onclick="app.deleteCategory('income','${safe}')"><i data-lucide="trash-2"></i></button>
+            </div></li>`;
+            });
+            html += `</ul><div class="add-cat-row"><input type="text" id="add-cat-income" placeholder="New income source..." class="inline-input">
+            <button class="add-btn" onclick="app.addCategory('income')"><i data-lucide="plus"></i></button></div></div>`;
+            container.innerHTML = html;
+
+        } else if (tab === 'expense') {
+            // Show expense categories grouped by Fixed / Variable
+            const items = sharedDB.getCategories(this.userId, 'expense_kind');
+            const budgets = this.budgets();
+            const groups = ['Fixed', 'Variable'];
+            const groupIcons = { 'Fixed': '📌', 'Variable': '🔄' };
+            let html = '';
+
+            groups.forEach(group => {
+                const groupItems = items.filter(c => c.group === group);
+                html += `<div class="card category-group-card"><h3>${groupIcons[group]} ${group} Expenses</h3><ul class="item-list">`;
+                groupItems.forEach(catObj => {
+                    const cat = catObj.name;
+                    const safe = cat.replace(/'/g, "\\'");
+                    const budget = budgets.find(b => b.category.toLowerCase() === cat.toLowerCase());
+                    const budgetText = budget ? ` — ${fmtPeso(budget.amount)}/mo` : '';
+                    html += `<li class="item-row compact-row"><span>${cat}${budgetText}</span><div class="item-actions">
+                    <button class="item-action edit-action" onclick="app.promptEditCategory('expense_kind','${safe}')"><i data-lucide="pencil"></i></button>
+                    <button class="item-action" onclick="app.deleteCategory('expense_kind','${safe}')"><i data-lucide="trash-2"></i></button>
+                </div></li>`;
+                });
+                html += `</ul><div class="add-cat-row"><input type="text" id="add-cat-expense_kind-${group}" placeholder="New ${group.toLowerCase()} expense..." class="inline-input">
+                <button class="add-btn" onclick="app.addCategoryGrouped('expense_kind','${group}')"><i data-lucide="plus"></i></button></div></div>`;
+            });
+
+            // Show ungrouped items if any
+            const ungrouped = items.filter(c => !c.group || !groups.includes(c.group));
+            if (ungrouped.length > 0) {
+                html += `<div class="card category-group-card"><h3>🏷️ Other Expenses</h3><ul class="item-list">`;
+                ungrouped.forEach(catObj => {
+                    const cat = catObj.name;
+                    const safe = cat.replace(/'/g, "\\'");
+                    html += `<li class="item-row compact-row"><span>${cat}</span><div class="item-actions">
+                    <button class="item-action edit-action" onclick="app.promptEditCategory('expense_kind','${safe}')"><i data-lucide="pencil"></i></button>
+                    <button class="item-action" onclick="app.deleteCategory('expense_kind','${safe}')"><i data-lucide="trash-2"></i></button>
+                </div></li>`;
+                });
+                html += `</ul></div>`;
+            }
+            container.innerHTML = html;
+
+        } else if (tab === 'savings') {
+            // Show savings categories grouped by Personal / Shared / Not for Me
+            const items = sharedDB.getCategories(this.userId, 'savings');
+            const groups = ['Personal', 'Shared', 'Not for Me'];
+            const groupIcons = { 'Personal': '👤', 'Shared': '👥', 'Not for Me': '🎁' };
+            let html = '';
+
+            groups.forEach(group => {
+                const groupItems = items.filter(c => c.group === group);
+                html += `<div class="card category-group-card"><h3>${groupIcons[group]} ${group}</h3><ul class="item-list">`;
+                groupItems.forEach(catObj => {
+                    const cat = catObj.name;
+                    const safe = cat.replace(/'/g, "\\'");
+                    html += `<li class="item-row compact-row"><span>${cat}</span><div class="item-actions">
+                    <button class="item-action edit-action" onclick="app.promptEditCategory('savings','${safe}')"><i data-lucide="pencil"></i></button>
+                    <button class="item-action" onclick="app.deleteCategory('savings','${safe}')"><i data-lucide="trash-2"></i></button>
+                </div></li>`;
+                });
+                const safeGroup = group.replace(/'/g, "\\'");
+                html += `</ul><div class="add-cat-row"><input type="text" id="add-cat-savings-${group.replace(/\s/g, '')}" placeholder="New ${group.toLowerCase()} savings..." class="inline-input">
+                <button class="add-btn" onclick="app.addCategoryGrouped('savings','${safeGroup}')"><i data-lucide="plus"></i></button></div></div>`;
+            });
+
+            // Show ungrouped items if any
+            const ungrouped = items.filter(c => !c.group || !groups.includes(c.group));
+            if (ungrouped.length > 0) {
+                html += `<div class="card category-group-card"><h3>🏷️ Other Savings</h3><ul class="item-list">`;
+                ungrouped.forEach(catObj => {
+                    const cat = catObj.name;
+                    const safe = cat.replace(/'/g, "\\'");
+                    html += `<li class="item-row compact-row"><span>${cat}</span><div class="item-actions">
+                    <button class="item-action edit-action" onclick="app.promptEditCategory('savings','${safe}')"><i data-lucide="pencil"></i></button>
+                    <button class="item-action" onclick="app.deleteCategory('savings','${safe}')"><i data-lucide="trash-2"></i></button>
+                </div></li>`;
+                });
+                html += `</ul></div>`;
+            }
+            container.innerHTML = html;
+        }
         lucide.createIcons();
     }
 
@@ -1109,7 +1993,7 @@ class BudgetApp {
         const input = document.getElementById(`add-cat-${type}`);
         const name = input.value.trim();
         if (!name) return;
-        const existing = sharedDB.getCategories(this.userId, type);
+        const existing = sharedDB.getCategoryNames(this.userId, type);
         if (existing.includes(name)) {
             await CuteModal.alert('Oops! 🎀', 'That category already exists!');
             return;
@@ -1117,7 +2001,24 @@ class BudgetApp {
         sharedDB.addCategory(this.userId, type, name);
         await this.save();
         input.value = '';
-        this.renderCategoryManager();
+        this.renderTxAccountContent(this._currentTxAccountTab || 'income');
+        this.showToast('Category added! 🌸');
+    }
+
+    async addCategoryGrouped(type, group) {
+        const inputId = type === 'savings' ? `add-cat-savings-${group.replace(/\s/g, '')}` : `add-cat-${type}-${group}`;
+        const input = document.getElementById(inputId);
+        const name = input.value.trim();
+        if (!name) return;
+        const existing = sharedDB.getCategoryNames(this.userId, type);
+        if (existing.includes(name)) {
+            await CuteModal.alert('Oops! 🎀', 'That category already exists!');
+            return;
+        }
+        sharedDB.addCategory(this.userId, type, name, group);
+        await this.save();
+        input.value = '';
+        this.renderTxAccountContent(this._currentTxAccountTab || 'income');
         this.showToast('Category added! 🌸');
     }
 
@@ -1126,7 +2027,7 @@ class BudgetApp {
         if (newName && newName.trim()) {
             sharedDB.renameCategory(this.userId, type, oldName, newName.trim());
             await this.save();
-            this.renderCategoryManager();
+            this.renderTxAccountContent(this._currentTxAccountTab || 'income');
             this.showToast('Category renamed! ✏️');
         }
     }
@@ -1136,7 +2037,7 @@ class BudgetApp {
         if (ok) {
             sharedDB.deleteCategoryByName(this.userId, type, name);
             await this.save();
-            this.renderCategoryManager();
+            this.renderTxAccountContent(this._currentTxAccountTab || 'income');
             this.showToast('Category removed! 🗑️');
         }
     }
@@ -1152,7 +2053,7 @@ class BudgetApp {
             grid.innerHTML += `
                 <div class="balance-item">
                     <div class="balance-name">${acc.name}</div>
-                    <div class="balance-amount">₱${acc.balance.toFixed(2)}</div>
+                    <div class="balance-amount">${fmtPeso(acc.balance)}</div>
                 </div>
             `;
         });
@@ -1168,7 +2069,7 @@ class BudgetApp {
                 <li class="item-row">
                     <div class="item-details">
                         <strong>${b.category}</strong>
-                        <span>₱${b.amount.toFixed(2)} / month</span>
+                        <span>${fmtPeso(b.amount)} / month</span>
                     </div>
                     <div class="item-actions">
                         <button class="item-action edit-action" onclick="app.editBudget('${safeCategory}')">
@@ -1186,66 +2087,145 @@ class BudgetApp {
 
     renderDashboard() {
         const now = new Date();
+        const periodEl = document.getElementById('dashboard-period');
+        const period = periodEl ? periodEl.value : 'month';
         const currentMonth = now.getMonth();
         const currentYear = now.getFullYear();
         const allTx = this.transactions();
         const budgets = this.budgets();
+        const chartView = this._chartView || 'category';
 
-        const categorySpending = {};
-        allTx.forEach(tx => {
-            if (tx.year === currentYear && tx.month === currentMonth && tx.type === 'expense') {
-                if (!categorySpending[tx.category]) categorySpending[tx.category] = 0;
-                categorySpending[tx.category] += tx.amount;
-            }
+        // Filter transactions by period
+        const filteredTx = allTx.filter(tx => {
+            if (period === 'month') return tx.year === currentYear && tx.month === currentMonth;
+            return tx.year === currentYear;
         });
 
-        // Progress Bars
+        const periodLabel = period === 'month' ? 'This Month' : 'This Year';
+
+        // ============ PROGRESS BARS ============
         const progressContainer = document.getElementById('category-progress-container');
+        const progressTitle = document.getElementById('progress-title');
         if (progressContainer) {
             progressContainer.innerHTML = '';
-            if (budgets.length === 0) {
-                progressContainer.innerHTML = '<p style="color: var(--text-light); text-align: center; font-size: 0.9rem;">No budgets set yet. Add some in Edit Budget!</p>';
+
+            if (chartView === 'category') {
+                if (progressTitle) progressTitle.textContent = `Category Breakdown (${periodLabel})`;
+                const categorySpending = {};
+                filteredTx.forEach(tx => {
+                    if (tx.type === 'expense') {
+                        if (!categorySpending[tx.category]) categorySpending[tx.category] = 0;
+                        categorySpending[tx.category] += tx.amount;
+                    }
+                });
+                if (budgets.length === 0) {
+                    progressContainer.innerHTML = '<p style="color: var(--text-light); text-align: center; font-size: 0.9rem;">No budgets set yet. Add some in Edit Budget!</p>';
+                }
+                budgets.forEach(b => {
+                    const spent = categorySpending[b.category] || 0;
+                    let percent = Math.min((spent / b.amount) * 100, 100);
+                    const isOver = spent > b.amount;
+                    progressContainer.innerHTML += `
+                        <div class="progress-item">
+                            <div class="progress-labels">
+                                <span class="progress-category">${b.category}</span>
+                                <span class="progress-amounts">${fmtPeso(spent)} / ${fmtPeso(b.amount)}</span>
+                            </div>
+                            <div class="progress-bar-bg">
+                                <div class="progress-bar-fill ${isOver ? 'over-budget' : ''}" style="width: ${percent}%"></div>
+                            </div>
+                        </div>`;
+                });
+            } else if (chartView === 'fixvar') {
+                if (progressTitle) progressTitle.textContent = `Fixed vs Variable (${periodLabel})`;
+                let fixedTotal = 0, variableTotal = 0;
+                filteredTx.forEach(tx => {
+                    if (tx.type === 'expense') {
+                        const sub = (tx.subType || tx.note || '').toLowerCase();
+                        if (sub.includes('fixed')) fixedTotal += tx.amount;
+                        else variableTotal += tx.amount;
+                    }
+                });
+                const total = fixedTotal + variableTotal || 1;
+                progressContainer.innerHTML = `
+                    <div class="progress-item"><div class="progress-labels"><span class="progress-category">Fixed Expenses</span><span class="progress-amounts">${fmtPeso(fixedTotal)}</span></div>
+                    <div class="progress-bar-bg"><div class="progress-bar-fill" style="width: ${(fixedTotal / total) * 100}%; background: #ec407a"></div></div></div>
+                    <div class="progress-item"><div class="progress-labels"><span class="progress-category">Variable Expenses</span><span class="progress-amounts">${fmtPeso(variableTotal)}</span></div>
+                    <div class="progress-bar-bg"><div class="progress-bar-fill" style="width: ${(variableTotal / total) * 100}%; background: #f472b6"></div></div></div>`;
+            } else if (chartView === 'typecomp') {
+                if (progressTitle) progressTitle.textContent = `Type Comparison (${periodLabel})`;
+                let income = 0, expense = 0, savings = 0, debt = 0;
+                filteredTx.forEach(tx => {
+                    if (tx.type === 'income') income += tx.amount;
+                    else if (tx.type === 'expense') expense += tx.amount;
+                    else if (tx.type === 'savings') savings += tx.amount;
+                    else if (tx.type === 'debt' || tx.type === 'debt_payment') debt += tx.amount;
+                });
+                const maxVal = Math.max(income, expense, savings, debt, 1);
+                progressContainer.innerHTML = `
+                    <div class="progress-item"><div class="progress-labels"><span class="progress-category">💰 Income</span><span class="progress-amounts">${fmtPeso(income)}</span></div>
+                    <div class="progress-bar-bg"><div class="progress-bar-fill" style="width: ${(income / maxVal) * 100}%; background: #4ade80"></div></div></div>
+                    <div class="progress-item"><div class="progress-labels"><span class="progress-category">💸 Expenses</span><span class="progress-amounts">${fmtPeso(expense)}</span></div>
+                    <div class="progress-bar-bg"><div class="progress-bar-fill" style="width: ${(expense / maxVal) * 100}%; background: #ff69b4"></div></div></div>
+                    <div class="progress-item"><div class="progress-labels"><span class="progress-category">🐷 Savings</span><span class="progress-amounts">${fmtPeso(savings)}</span></div>
+                    <div class="progress-bar-bg"><div class="progress-bar-fill" style="width: ${(savings / maxVal) * 100}%; background: #60a5fa"></div></div></div>
+                    <div class="progress-item"><div class="progress-labels"><span class="progress-category">💳 Debt</span><span class="progress-amounts">${fmtPeso(debt)}</span></div>
+                    <div class="progress-bar-bg"><div class="progress-bar-fill" style="width: ${(debt / maxVal) * 100}%; background: #c084fc"></div></div></div>`;
+            } else if (chartView === 'cashdebt') {
+                if (progressTitle) progressTitle.textContent = `Cash vs Debt (${periodLabel})`;
+                let cashExpense = 0, debtExpense = 0;
+                filteredTx.forEach(tx => {
+                    if (tx.type === 'expense') cashExpense += tx.amount;
+                    else if (tx.type === 'debt') debtExpense += tx.amount;
+                });
+                const tot = cashExpense + debtExpense || 1;
+                progressContainer.innerHTML = `
+                    <div class="progress-item"><div class="progress-labels"><span class="progress-category">💵 Paid in Cash</span><span class="progress-amounts">${fmtPeso(cashExpense)}</span></div>
+                    <div class="progress-bar-bg"><div class="progress-bar-fill" style="width: ${(cashExpense / tot) * 100}%; background: #4ade80"></div></div></div>
+                    <div class="progress-item"><div class="progress-labels"><span class="progress-category">💳 Recorded as Debt</span><span class="progress-amounts">${fmtPeso(debtExpense)}</span></div>
+                    <div class="progress-bar-bg"><div class="progress-bar-fill" style="width: ${(debtExpense / tot) * 100}%; background: #c084fc"></div></div></div>`;
             }
-            budgets.forEach(b => {
-                const spent = categorySpending[b.category] || 0;
-                let percent = Math.min((spent / b.amount) * 100, 100);
-                const isOver = spent > b.amount;
-                progressContainer.innerHTML += `
-                    <div class="progress-item">
-                        <div class="progress-labels">
-                            <span class="progress-category">${b.category}</span>
-                            <span class="progress-amounts">₱${spent.toFixed(2)} / ₱${b.amount.toFixed(2)}</span>
-                        </div>
-                        <div class="progress-bar-bg">
-                            <div class="progress-bar-fill ${isOver ? 'over-budget' : ''}" style="width: ${percent}%"></div>
-                        </div>
-                    </div>
-                `;
-            });
         }
 
-        // Pie Chart
+        // ============ PIE CHART ============
         const pieCtx = document.getElementById('monthlyPieChart');
+        const chart1Title = document.getElementById('chart1-title');
         if (pieCtx) {
-            const labels = Object.keys(categorySpending);
-            const data = Object.values(categorySpending);
             if (this.charts.monthlyPie) this.charts.monthlyPie.destroy();
-            if (data.length > 0) {
+            let labels = [], data = [], colors = [];
+
+            if (chartView === 'category') {
+                if (chart1Title) chart1Title.textContent = `Expense by Category (${periodLabel})`;
+                const catSpend = {};
+                filteredTx.forEach(tx => { if (tx.type === 'expense') { catSpend[tx.category] = (catSpend[tx.category] || 0) + tx.amount; } });
+                labels = Object.keys(catSpend); data = Object.values(catSpend); colors = PIE_COLORS.slice(0, data.length);
+            } else if (chartView === 'fixvar') {
+                if (chart1Title) chart1Title.textContent = `Fixed vs Variable (${periodLabel})`;
+                let f = 0, v = 0;
+                filteredTx.forEach(tx => { if (tx.type === 'expense') { const s = (tx.subType || tx.note || '').toLowerCase(); if (s.includes('fixed')) f += tx.amount; else v += tx.amount; } });
+                labels = ['Fixed', 'Variable']; data = [f, v]; colors = ['#ec407a', '#f472b6'];
+            } else if (chartView === 'typecomp') {
+                if (chart1Title) chart1Title.textContent = `Income vs Expense vs Savings vs Debt (${periodLabel})`;
+                let inc = 0, exp = 0, sav = 0, dbt = 0;
+                filteredTx.forEach(tx => { if (tx.type === 'income') inc += tx.amount; else if (tx.type === 'expense') exp += tx.amount; else if (tx.type === 'savings') sav += tx.amount; else if (tx.type === 'debt' || tx.type === 'debt_payment') dbt += tx.amount; });
+                labels = ['Income', 'Expenses', 'Savings', 'Debt']; data = [inc, exp, sav, dbt]; colors = ['#4ade80', '#ff69b4', '#60a5fa', '#c084fc'];
+            } else if (chartView === 'cashdebt') {
+                if (chart1Title) chart1Title.textContent = `Cash vs Debt (${periodLabel})`;
+                let cash = 0, debt = 0;
+                filteredTx.forEach(tx => { if (tx.type === 'expense') cash += tx.amount; else if (tx.type === 'debt') debt += tx.amount; });
+                labels = ['Paid in Cash', 'As Debt']; data = [cash, debt]; colors = ['#4ade80', '#c084fc'];
+            }
+
+            if (data.length > 0 && data.some(v => v > 0)) {
                 this.charts.monthlyPie = new Chart(pieCtx, {
                     type: 'doughnut',
-                    data: {
-                        labels,
-                        datasets: [{ data, backgroundColor: PIE_COLORS.slice(0, data.length), borderWidth: 0, cutout: '70%' }]
-                    },
-                    options: {
-                        responsive: true, maintainAspectRatio: false,
-                        plugins: { legend: { position: 'right', labels: { font: { family: 'Nunito' } } } }
-                    }
+                    data: { labels, datasets: [{ data, backgroundColor: colors, borderWidth: 0, cutout: '70%' }] },
+                    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right', labels: { font: { family: 'Nunito' } } } } }
                 });
             }
         }
 
-        // Annual Bar Chart
+        // ============ ANNUAL BAR CHART ============
         const histCtx = document.getElementById('annualHistogram');
         if (histCtx) {
             const monthlyInc = Array(12).fill(0);
@@ -1273,6 +2253,14 @@ class BudgetApp {
                 }
             });
         }
+    }
+
+    switchChartView(view) {
+        this._chartView = view;
+        document.querySelectorAll('.chart-tab').forEach(tab => {
+            tab.classList.toggle('active', tab.dataset.view === view);
+        });
+        this.renderDashboard();
     }
 
     /* ================================================
@@ -1369,6 +2357,37 @@ class BudgetApp {
 }
 
 /* ================================================
+   SPARKLE TRAIL — Mouse sparkle effect
+================================================ */
+function initSparkleTrail() {
+    let lastSparkle = 0;
+    const sparkleColors = ['#ff69b4', '#ffb6c1', '#ffc0cb', '#f9a8d4', '#fbbf24', '#f472b6', '#ec4899', '#c084fc'];
+    const shapes = ['circle', 'star'];
+
+    document.addEventListener('mousemove', (e) => {
+        const now = Date.now();
+        if (now - lastSparkle < 50) return; // throttle
+        lastSparkle = now;
+
+        const sparkle = document.createElement('div');
+        const shape = shapes[Math.floor(Math.random() * shapes.length)];
+        sparkle.className = 'sparkle' + (shape === 'star' ? ' sparkle-star' : '');
+        const size = Math.random() * 10 + 5;
+        const color = sparkleColors[Math.floor(Math.random() * sparkleColors.length)];
+        sparkle.style.cssText = `
+            left: ${e.clientX - size / 2}px;
+            top: ${e.clientY - size / 2}px;
+            width: ${size}px;
+            height: ${size}px;
+            background: ${color};
+            box-shadow: 0 0 ${size}px ${color}40;
+        `;
+        document.body.appendChild(sparkle);
+        sparkle.addEventListener('animationend', () => sparkle.remove());
+    });
+}
+
+/* ================================================
    BOOT — Initialize shared DB, then show login
 ================================================ */
 let sharedDB;
@@ -1378,6 +2397,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     sharedDB = new SharedDB();
     await sharedDB.init();
     new PixelHearts();
+    initSparkleTrail();
     lucide.createIcons();
     // Always start at login screen
     document.getElementById('login-screen').classList.remove('hidden');
