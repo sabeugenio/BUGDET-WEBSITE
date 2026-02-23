@@ -1,5 +1,5 @@
 /* ================================================
-   MY MELODY BUDGET TRACKER - app.js
+   PINK CUTESY BUDGET TRACKER - app.js
    Multi-User SQLite Auth + Per-User Budget Data
 ================================================ */
 
@@ -517,6 +517,110 @@ const Session = {
 };
 
 /* ================================================
+   KIKAY PHRASE SYSTEM — Budget-Aware Messages
+================================================ */
+function getKikayPhrase(type, amount, budgetPercent) {
+    const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+
+    if (type === 'income') {
+        return pick([
+            'Yay, more money! Cash in na! 💰✨',
+            'Slay, breadwinner! 🍞💖',
+            'Cha-ching! Kikay funds loading~ 💅💸',
+            'Money coming in, love that for you! 🌸💰',
+            'Earning queen energy! 👑💕',
+            'Padami pa yan, babe! 🎀💎'
+        ]);
+    }
+
+    if (type === 'savings') {
+        return pick([
+            'Future you will thank you! 🌟💖',
+            'Saving queen energy! 👑🐷',
+            'Smart and kikay! Saving for the glow-up~ ✨',
+            'Ipon muna, ganda later! 💕🏦',
+            'Responsable AND maganda! 💅🌸',
+            'Invest in your future self, queen! 👸💎'
+        ]);
+    }
+
+    if (type === 'debt' || type === 'debt_payment') {
+        return pick([
+            'Paying off debts = glow up era! 🌟💪',
+            'One step closer to debt-free, babe! 🎀',
+            'Responsible queen tingz~ 👑✨',
+            'Keep going, almost there! 💕'
+        ]);
+    }
+
+    if (type === 'transfer') {
+        return pick([
+            'Moving money like a boss babe! 💼💖',
+            'Organized finances = organized life! ✨🎀',
+            'Smart money moves, queen! 👑'
+        ]);
+    }
+
+    // Expense — depends on budget status
+    if (type === 'expense') {
+        if (budgetPercent === null || budgetPercent === undefined) {
+            // No budget set for this category
+            return pick([
+                'Noted, babe! Maybe set a budget for this? 📝💕',
+                'Transaction recorded! 🌸',
+                'Got it! Keep an eye on spending~ 💖'
+            ]);
+        }
+        if (budgetPercent <= 40) {
+            return pick([
+                'Smart spending, queen! 👑💕',
+                'Love that for you! Within budget pa! 🌸',
+                'Kikay AND kuripot? We love to see it! 💅✨',
+                'Budget-friendly queen! You\'re doing amazing! 🎀',
+                'Still lots of room, go treat yourself a bit! 🧁💖'
+            ]);
+        }
+        if (budgetPercent <= 65) {
+            return pick([
+                'Looking good! Halfway through your budget~ 🌷',
+                'Balanced spending, love it babe! 💕',
+                'You\'re doing great, keep it up! 🌸✨',
+                'Moderate lang, queen! Nice! 💖'
+            ]);
+        }
+        if (budgetPercent <= 85) {
+            return pick([
+                'Careful, babe! Budget\'s getting tight~ 💸🌸',
+                'Hmm, let\'s slow down a bit? 🌷💕',
+                'Almost there, babe! Watch the gastos! 👀💖',
+                'Budget alert! Maybe chill muna? 🧘‍♀️✨',
+                'Kikay tip: save some for emergencies! 💅⚠️'
+            ]);
+        }
+        if (budgetPercent <= 100) {
+            return pick([
+                'Bestie, we\'re almost over budget! 🚨💖',
+                'Girl, watch those expenses! 😱🌸',
+                'ALERT: Budget is super tight na! 💸😰',
+                'Babe, konting tiis na lang! 🎀⚠️',
+                'Last stretch of your budget, be careful! 🌺💔'
+            ]);
+        }
+        // Over budget
+        return pick([
+            'Over budget na, babe! 😭💸',
+            'Gastos queen alert! Time to slow down! 🚫💖',
+            'Budget: left the chat 😅 Let\'s recover next month!',
+            'Uh-oh! Over na! No more shopping muna~ 🛍️🚫',
+            'Emergency mode! Tighten up, queen! 👑😰',
+            'Babe, sobra na! Ipon muna tayo, ha? 🌸💔'
+        ]);
+    }
+
+    return 'Transaction recorded! 🌸';
+}
+
+/* ================================================
    AUTH UI HANDLERS (global functions for HTML)
 ================================================ */
 function switchAuthTab(tab) {
@@ -793,11 +897,35 @@ class BudgetApp {
 
         sharedDB.addTransaction(this.userId, tx);
         await this.save();
+
+        // Calculate budget status for kikay phrase
+        let budgetPercent = null;
+        if (type === 'expense') {
+            const category = tx.category;
+            const budgets = this.budgets();
+            const budgetItem = budgets.find(b => b.category.toLowerCase() === category.toLowerCase());
+            if (budgetItem) {
+                const now = new Date();
+                const currentMonth = now.getMonth();
+                const currentYear = now.getFullYear();
+                const allTx = this.transactions();
+                let totalSpent = 0;
+                allTx.forEach(t => {
+                    if (t.type === 'expense' && t.category.toLowerCase() === category.toLowerCase()
+                        && t.month === currentMonth && t.year === currentYear) {
+                        totalSpent += t.amount;
+                    }
+                });
+                budgetPercent = (totalSpent / budgetItem.amount) * 100;
+            }
+        }
+        const kikayMsg = getKikayPhrase(type, amount, budgetPercent);
+
         e.target.reset();
         document.getElementById('transaction-date').valueAsDate = new Date();
         this.updateTransactionFormContext();
         this.populateAccountDropdowns();
-        this.showToast('Transaction recorded! 💕');
+        this.showToast(kikayMsg);
         this.navigateTo('main-menu');
     }
 
@@ -1183,7 +1311,7 @@ class BudgetApp {
 
         const s1 = wb.addWorksheet('Summary', { properties: { tabColor: { argb: 'FFFF69B4' } } });
         s1.mergeCells('A1:D1');
-        s1.getCell('A1').value = '🎀 My Melody Budget Tracker - Summary';
+        s1.getCell('A1').value = '🎀 Pink Cutesy Budget Tracker - Summary';
         s1.getCell('A1').font = titleFont;
         s1.getCell('A1').alignment = { horizontal: 'center', vertical: 'middle' };
         s1.getRow(1).height = 36;
@@ -1227,7 +1355,7 @@ class BudgetApp {
         const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
-        a.href = url; a.download = `MyMelody_Budget_${currentYear}_${String(currentMonth + 1).padStart(2, '0')}.xlsx`;
+        a.href = url; a.download = `PinkCutesy_Budget_${currentYear}_${String(currentMonth + 1).padStart(2, '0')}.xlsx`;
         a.click(); URL.revokeObjectURL(url);
         this.showToast('Excel exported! 📊💕');
     }

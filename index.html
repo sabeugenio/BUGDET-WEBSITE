@@ -4,9 +4,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>My Melody Budget Tracker</title>
+    <title>Pink Cutesy Budget Tracker</title>
     <link
-        href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Quicksand:wght@500;600;700&display=swap"
+        href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Pacifico&family=Quicksand:wght@500;600;700&display=swap"
         rel="stylesheet">
     <link rel="stylesheet" href="style.css">
     <!-- Libraries -->
@@ -22,8 +22,8 @@
     <div id="login-screen" class="login-screen">
         <div class="login-card bounce-in">
             <div class="login-ribbon">🎀</div>
-            <h1 class="login-title">My Melody</h1>
-            <p class="login-subtitle">Budget Tracker</p>
+            <h1 class="login-title">Pink Cutesy</h1>
+            <p class="login-subtitle">Budget Tracker 💕</p>
 
             <!-- Tab Toggle -->
             <div class="auth-tabs">
@@ -89,7 +89,7 @@
             <header class="app-header">
                 <div class="melody-header-icon">🎀</div>
                 <h1 id="header-greeting">Hey!</h1>
-                <p class="subtitle">What are we doing today?</p>
+                <p class="subtitle">What are we doing today, babe? 💕</p>
                 <div class="header-actions"
                     style="margin-top: 1rem; display: flex; justify-content: center; gap: 0.5rem; flex-wrap: wrap;">
                     <button onclick="app.exportData()" class="back-btn" style="background: var(--primary-bg)"><i
@@ -101,25 +101,25 @@
 
             <!-- Main Navigation / Dashboard -->
             <nav id="main-menu" class="menu-grid active-view">
-                <button class="menu-btn" onclick="app.navigateTo('view-budget-actual')">
+                <button class="menu-btn menu-btn-1" onclick="app.navigateTo('view-budget-actual')">
                     <i data-lucide="pie-chart"></i>
-                    <span>Check budget vs. actual</span>
+                    <span>🌸 Check budget vs. actual</span>
                 </button>
-                <button class="menu-btn" onclick="app.navigateTo('view-edit-budget')">
+                <button class="menu-btn menu-btn-2" onclick="app.navigateTo('view-edit-budget')">
                     <i data-lucide="edit-3"></i>
-                    <span>Edit budget</span>
+                    <span>🌷 Edit budget</span>
                 </button>
-                <button class="menu-btn" onclick="app.navigateTo('view-record-transaction')">
+                <button class="menu-btn menu-btn-3" onclick="app.navigateTo('view-record-transaction')">
                     <i data-lucide="plus-circle"></i>
-                    <span>Record transaction</span>
+                    <span>💖 Record transaction</span>
                 </button>
-                <button class="menu-btn" onclick="app.navigateTo('view-set-balances')">
+                <button class="menu-btn menu-btn-4" onclick="app.navigateTo('view-set-balances')">
                     <i data-lucide="wallet"></i>
-                    <span>Set beginning balance</span>
+                    <span>🌺 Set beginning balance</span>
                 </button>
-                <button class="menu-btn" onclick="app.navigateTo('view-manage-settings')">
+                <button class="menu-btn menu-btn-5" onclick="app.navigateTo('view-manage-settings')">
                     <i data-lucide="settings"></i>
-                    <span>Manage accounts &amp; categories</span>
+                    <span>🎀 Manage accounts &amp; categories</span>
                 </button>
             </nav>
 

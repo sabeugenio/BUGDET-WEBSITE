@@ -1,5 +1,5 @@
 :root {
-    /* My Melody inspired color palette */
+    /* Pink Cutesy inspired color palette */
     --primary-bg: #fff0f5;
     /* Lavender blush */
     --card-bg: #ffffff;
@@ -28,6 +28,7 @@
     --radius-sm: 8px;
 
     --font-heading: 'Quicksand', sans-serif;
+    --font-display: 'Pacifico', cursive;
     --font-body: 'Nunito', sans-serif;
 }
 
@@ -99,6 +100,7 @@ h3 {
 }
 
 h1 {
+    font-family: var(--font-display);
     font-size: 2.2rem;
     margin-bottom: 0.25rem;
 }
@@ -118,37 +120,94 @@ h1 {
 }
 
 .menu-btn {
-    background: var(--card-bg);
-    border: 2px solid var(--melody-pink-light);
-    padding: 1.5rem;
-    border-radius: var(--radius-lg);
+    background: linear-gradient(135deg, #fff0f5 0%, #ffe0ec 100%);
+    border: 2px solid rgba(255, 182, 193, 0.5);
+    padding: 1.5rem 1.8rem;
+    border-radius: 999px;
     font-family: var(--font-heading);
-    font-size: 1.2rem;
-    font-weight: 600;
-    color: var(--text-main);
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: var(--melody-pink-dark);
     cursor: pointer;
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 1rem;
-    box-shadow: var(--shadow-sm);
-    transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+    gap: 0.75rem;
+    box-shadow: 0 4px 15px rgba(255, 105, 180, 0.15);
+    transition: all 0.35s cubic-bezier(0.25, 0.8, 0.25, 1);
+    position: relative;
+    overflow: hidden;
+}
+
+.menu-btn::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -100%;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.4), transparent);
+    transition: left 0.5s;
+}
+
+.menu-btn:hover::before {
+    left: 100%;
 }
 
 .menu-btn i {
-    color: var(--melody-pink-main);
+    color: inherit;
 }
 
 .menu-btn:hover {
-    transform: translateY(-5px);
-    box-shadow: var(--shadow-md);
-    background: var(--melody-pink-main);
+    transform: translateY(-4px) scale(1.02);
+    box-shadow: 0 8px 25px rgba(255, 105, 180, 0.35);
+    border-color: transparent;
     color: white;
-    border-color: var(--melody-pink-main);
 }
 
-.menu-btn:hover i {
-    color: white;
+.menu-btn:active {
+    transform: translateY(-1px) scale(0.98);
+}
+
+/* Each button gets a unique pink shade */
+.menu-btn-1 {
+    background: linear-gradient(135deg, #ffe0ec 0%, #ffb6c1 100%);
+}
+
+.menu-btn-1:hover {
+    background: linear-gradient(135deg, #ff69b4 0%, #ff85c8 100%);
+}
+
+.menu-btn-2 {
+    background: linear-gradient(135deg, #fce4ec 0%, #f8bbd0 100%);
+}
+
+.menu-btn-2:hover {
+    background: linear-gradient(135deg, #ec407a 0%, #f06292 100%);
+}
+
+.menu-btn-3 {
+    background: linear-gradient(135deg, #ffeef5 0%, #ffcce0 100%);
+}
+
+.menu-btn-3:hover {
+    background: linear-gradient(135deg, #e91e8c 0%, #f472b6 100%);
+}
+
+.menu-btn-4 {
+    background: linear-gradient(135deg, #fdf2f8 0%, #fbcfe8 100%);
+}
+
+.menu-btn-4:hover {
+    background: linear-gradient(135deg, #db2777 0%, #ec4899 100%);
+}
+
+.menu-btn-5 {
+    background: linear-gradient(135deg, #fff0f7 0%, #f9a8d4 100%);
+}
+
+.menu-btn-5:hover {
+    background: linear-gradient(135deg, #be185d 0%, #d84b90 100%);
 }
 
 /* Views */
@@ -684,15 +743,21 @@ select:focus {
 }
 
 .login-title {
-    font-size: 2.2rem;
+    font-family: var(--font-display);
+    font-size: 2.5rem;
     margin-bottom: 0;
+    background: linear-gradient(135deg, #ff69b4, #d84b90, #ff1493);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
 }
 
 .login-subtitle {
     color: var(--text-light);
-    font-size: 1rem;
+    font-size: 1.05rem;
     font-weight: 600;
     margin-bottom: 1.5rem;
+    letter-spacing: 0.5px;
 }
 
 /* Auth Tabs */
